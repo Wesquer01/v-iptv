@@ -39,15 +39,24 @@
   - 22 testes passando no Windows **e** em JavaScript (Node.js).
   `tools/check_core.ps1` verifica: núcleo sem dart:io/Flutter, análise, testes VM e testes JS.
 
+- 10/11/2026 — Fase 2.2: **cliente Xtream no núcleo** (`packages/iptv_core/lib/src/xtream/`):
+  login com validação de conta; categorias; canais ao vivo; filmes e séries **por categoria** (decisão 0002);
+  detalhes de filme/série (episódios em formato mapa ou lista); EPG curto (Base64 ou texto puro);
+  URLs de reprodução (ao vivo TS/HLS, filme, episódio).
+  Leitura tolerante de JSON (números como texto, vazios, listas como mapa). IDs tratados como texto (limite 2^53).
+  Erros com mensagem em português por tipo (rede, 52x do provedor, senha, conta vencida, 404, HTML no lugar de JSON),
+  testados para **nunca** conter usuário, senha ou servidor.
+  Rede por "porta" (`HttpPort`): o núcleo continua sem `dart:io`. Total: **59 testes** passando na VM e em JS.
+  Ainda NÃO testado contra o servidor real (precisa do adaptador HTTP do app).
+
 ## Pendências do usuário
 - Descobrir modelo e versão webOS da TV LG (Configurações → Suporte → Informações da TV).
 - ~~Colocar canais reais~~ ✅ (gerado pelo `teste_real.ps1`).
 - Rodar o teste longo de 1 h (soak) e verificar se o canal português tem som no modo interativo.
 
 ## Próximo (Fase 2)
-1. Cliente da API Xtream no núcleo (login, categorias, ao vivo, filmes/séries por categoria, EPG curto),
-   tolerante a campos com tipos variados entre painéis; testes com respostas sintéticas.
-2. Interfaces (ports) de HTTP, armazenamento e cofre de senhas; adaptadores no app.
+1. ~~Cliente da API Xtream no núcleo~~ ✅ (falta validar contra o servidor real)
+2. Interfaces (ports) de armazenamento e cofre de senhas; adaptadores (HTTP, banco, cofre) no app.
 3. Criar `apps/flutter_app` (Windows) com tela "Adicionar fonte" e player (PlayerEngine + libmpv).
 
 ## Fase 1.5 — testes de viabilidade (histórico)
