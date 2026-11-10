@@ -1,0 +1,29 @@
+# ===== DADOS PRIVADOS — nunca versionar =====
+# Assinatura real, listas reais, resultados de testes com canais reais
+**/local_streams.txt
+**/private/
+**/*.secret
+**/.env
+**/.env.*
+# Resultados e logs de medição (podem conter nomes de canais / endereços mascarados)
+**/results*.jsonl
+**/mpv_*.log
+**/cpu_*.csv
+**/bench_data/
+
+# ===== Dart / Flutter =====
+.dart_tool/
+**/build/
+**/build_js/
+.flutter-plugins
+.flutter-plugins-dependencies
+**/ephemeral/
+*.iml
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# ===== Sistema =====
+Thumbs.db
+desktop.ini
+*.log

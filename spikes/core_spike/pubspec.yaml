@@ -1,0 +1,10 @@
+name: core_spike
+description: Protótipo do núcleo em Dart puro (leitor M3U) — testa desempenho e compilação para JavaScript.
+publish_to: none
+version: 0.0.1
+
+environment:
+  sdk: ^3.13.0
+
+dev_dependencies:
+  test: ^1.25.0

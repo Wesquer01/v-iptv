@@ -1,0 +1,12 @@
+# Raiz do monorepo (Dart "pub workspace"): todos os pacotes compartilham as mesmas versões de dependências.
+name: iptv_workspace
+publish_to: none
+
+environment:
+  sdk: ^3.13.0
+
+workspace:
+  - packages/iptv_core
+
+dev_dependencies:
+  lints: ^6.0.0

@@ -1,0 +1,14 @@
+name: iptv_core
+description: Núcleo do player IPTV em Dart puro (sem Flutter, sem dart:io). Compila também para JavaScript.
+publish_to: none
+version: 0.1.0
+resolution: workspace
+
+environment:
+  sdk: ^3.13.0
+
+# Regra: dependências daqui precisam funcionar no Windows, Android, iOS E no navegador (webOS).
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0

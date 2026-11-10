@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Teste do núcleo em JavaScript</title>
+<style>body{background:#111;color:#eee;font:14px system-ui;padding:16px}pre{white-space:pre-wrap}</style>
+</head>
+<body>
+<h1>Núcleo Dart → JavaScript (navegador)</h1>
+<p id="ua"></p>
+<pre id="out">carregando…</pre>
+<script src="/build_js/core.js"></script>
+<script>
+  document.getElementById('ua').textContent = navigator.userAgent;
+  const out = document.getElementById('out');
+  const log = (s) => { out.textContent += '\n' + s; };
+  window.addEventListener('load', async () => {
+    out.textContent = 'parse simples: ' + iptvParseM3u('#EXTM3U\n#EXTINF:-1 group-title="Filmes, Ação",Duro de Matar, Parte 2\nhttp://h.invalid/movie/u/p/9.mkv\n');
+    for (const n of [100000, 200000]) {
+      await new Promise((r) => setTimeout(r, 50));
+      const res = await iptvBench(n);
+      const mem = performance.memory ? ` heapUsed=${(performance.memory.usedJSHeapSize/1048576).toFixed(0)}MB` : '';
+      log(res + mem);
+    }
+    log('FIM');
+    window.__benchDone = true;
+  });
+</script>
+</body>
+</html>
