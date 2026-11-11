@@ -41,9 +41,8 @@ HLS no canal real: abriu mais rápido que TS (2,0 s vs 3,4 s) e o servidor entre
 - Canal 50 fps: esta máquina não sustenta 50/60 fps pela rota atual (cópia da GPU + Flutter) — mesmo achado do teste anterior.
 
 ## Problemas a investigar
-1. **Canal sem áudio detectado (50 fps, TV portuguesa).** Hipóteses (não confirmadas): o áudio aparece no
-   stream depois do tempo de análise do FFmpeg; ou o canal usa um formato/configuração de áudio diferente.
-   Próximo passo: abrir o canal no modo interativo e verificar se há som; repetir com análise mais longa.
+1. ~~**Canal sem áudio detectado (50 fps, TV portuguesa).**~~ **Encerrado em 11/11/2026:** segundo o usuário,
+   o canal está sem áudio no próprio servidor (problema da fonte, não do player).
 2. **50/60 fps com quadros perdidos** nesta máquina. Investigar na Fase 4 (modo de decodificação, rota de renderização).
 3. Memória após parar o vídeo não volta ao nível inicial imediatamente → confirmar com teste longo.
 

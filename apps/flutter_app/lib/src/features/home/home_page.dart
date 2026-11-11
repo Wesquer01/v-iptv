@@ -6,6 +6,7 @@ import 'package:iptv_core/iptv_core.dart';
 
 import '../../providers.dart';
 import '../../theme.dart';
+import '../live/channels_page.dart';
 import '../sources/add_source_page.dart';
 
 class HomePage extends ConsumerStatefulWidget {
@@ -19,11 +20,16 @@ class HomePage extends ConsumerStatefulWidget {
 }
 
 class _LiveOverview {
-  _LiveOverview(this.account, this.categories, this.countByCategory, this.totalChannels);
+  _LiveOverview(this.client, this.account, this.categories, this.byCategory, this.totalChannels);
+  final XtreamClient client;
   final XtreamAccount account;
   final List<XtreamCategory> categories;
-  final Map<String, int> countByCategory;
+  final Map<String, List<XtreamLiveStream>> byCategory;
   final int totalChannels;
+
+  /// HLS quando a conta permite: no teste real (10/11/2026) abriu em 2,0 s contra 3,4 s do TS
+  /// no mesmo canal. Medido em um canal só — reavaliar com mais canais (ver docs/testes).
+  String get format => account.allowedFormats.contains('m3u8') ? 'm3u8' : 'ts';
 }
 
 class _HomePageState extends ConsumerState<HomePage> {
@@ -53,14 +59,17 @@ class _HomePageState extends ConsumerState<HomePage> {
     final account = await client.login();
     final cats = await client.liveCategories();
     final live = await client.liveStreams();
-    final count = <String, int>{};
+    final byCat = <String, List<XtreamLiveStream>>{};
     for (final s in live) {
       final ids = s.categoryIds.isNotEmpty ? s.categoryIds : [?s.categoryId];
-      for (final id in ids) {
-        count[id] = (count[id] ?? 0) + 1;
+      for (final id in ids.toSet()) {
+        (byCat[id] ??= []).add(s);
       }
     }
-    return _LiveOverview(account, cats, count, live.length);
+    for (final l in byCat.values) {
+      l.sort((a, b) => (a.number ?? 1 << 30).compareTo(b.number ?? 1 << 30));
+    }
+    return _LiveOverview(client, account, cats, byCat, live.length);
   }
 
   Future<void> _remove() async {
@@ -199,10 +208,23 @@ class _Overview extends StatelessWidget {
             children: [
               for (final c in data.categories)
                 ListTile(
+                  key: ValueKey('cat-${c.id}'),
                   title: Text(c.name),
-                  trailing: Text('${data.countByCategory[c.id] ?? 0} canais',
-                      style: const TextStyle(color: AppColors.textSecondary)),
-                  // A lista de canais da categoria e o player entram na próxima etapa.
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text('${data.byCategory[c.id]?.length ?? 0} canais',
+                        style: const TextStyle(color: AppColors.textSecondary)),
+                    const SizedBox(width: 6),
+                    const Icon(Icons.chevron_right, color: AppColors.textSecondary),
+                  ]),
+                  enabled: (data.byCategory[c.id]?.isNotEmpty ?? false),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => ChannelsPage(
+                      categoryName: c.name,
+                      channels: data.byCategory[c.id] ?? const [],
+                      client: data.client,
+                      format: data.format,
+                    ),
+                  )),
                 ),
             ],
           ),

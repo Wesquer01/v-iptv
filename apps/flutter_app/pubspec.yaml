@@ -17,6 +17,10 @@ dependencies:
   http: ^1.6.0
   # Cofre de senhas do sistema (Windows/Android/iOS)
   flutter_secure_storage: ^11.2.0
+  # Motor de reprodução libmpv (validado na Fase 1.5 — docs/testes/)
+  media_kit: ^1.2.6
+  media_kit_video: ^2.0.1
+  media_kit_libs_video: ^1.0.7
 
 dev_dependencies:
   flutter_test:

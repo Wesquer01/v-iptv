@@ -65,6 +65,34 @@
     flutter_secure_storage_windows). Adicionado `Microsoft.VisualStudio.Component.VC.ATL` às Build Tools
     (o instalador exige rodar como administrador com `--passive`; sem isso sai com código 5007).
 
+- 11/11/2026 — Fase 2.4: **TV ao vivo com player** no app Windows.
+  - Núcleo: `PlayerEngine` (interface do motor) e `PlaybackController` (regras iguais para todas as
+    plataformas): resolve HLS master antes de tocar (decisão 0001, até 1080p, com cache); reconexão de canal
+    ao vivo com esperas 1-2-4-8-15-15 s (6 tentativas), detecção de travamento (15 s carregando) e de abertura
+    lenta (25 s); contador zera após 30 s tocando bem; troca de canal cancela tudo do canal anterior;
+    filmes não reconectam sozinhos. 23 testes com relógio manual (92 no núcleo).
+  - App: motor libmpv (`MpvEngine`). Decisões tiradas do código do media_kit 1.2.6: "terminou" vem de
+    `eof-reached` (troca de canal não gera falso fim); o fluxo `error` do media_kit são linhas de log
+    (inclui erros NÃO fatais e pode conter a URL) → não é usado; falha real de abertura = mpv volta a
+    `idle-active`.
+  - Telas: categoria → lista de canais (logo, número, pesquisa sem acento) → player (nome do canal,
+    "Abrindo…/Carregando…/Reconectando… (n de 6)", erro com "Tentar de novo", ↑↓/PgUp/PgDn troca canal com
+    espera de 350 ms, ←→ volume, M mudo, A áudio, L legenda, Esc volta; menus de áudio/legenda com o mouse).
+  - Formato: HLS (m3u8) quando a conta permite — no teste real abriu mais rápido que TS (1 canal medido).
+  - Cache de imagens limitado (600 imagens / 60 MB); logos decodificados em tamanho pequeno.
+  - 12 testes do app. Achado durante os testes: o encerramento do motor estava encadeado ao do controle;
+    no ambiente de teste de tela (relógio falso) a cadeia não terminava. Em Dart real termina (4 testes
+    novos no núcleo). Mesmo assim os dois passaram a ser liberados de forma independente (mais robusto).
+  - 11/11/2026 — **testado pelo usuário com a assinatura real: "funcionou bem"** (reprodução no app).
+    Usuário assistiu por **mais de 15 minutos** sem relatar problemas.
+    Canal sem áudio (TV portuguesa, 50 fps): segundo o usuário, **o problema é do servidor**, não do app → item encerrado.
+    Ainda não medido de forma objetiva: tempo de abertura no app, RAM/CPU durante a reprodução, sessões de horas.
+    Tela cheia: ainda não.
+  - Pasta Release: 75 MB (inclui libmpv). Memória ao abrir com assinatura salva: 154 MB (login + 2.094 canais
+    + libmpv carregada), contra 42 MB sem player — medir com calma na Fase 4.
+  - Observação: o teste automático de abertura usou a assinatura que estava salva no app (login normal do app).
+    A partir daqui, testes de abertura com assinatura salva ficam com o usuário.
+
 ## Pendências do usuário
 - Descobrir modelo e versão webOS da TV LG (Configurações → Suporte → Informações da TV).
 - ~~Colocar canais reais~~ ✅ (gerado pelo `teste_real.ps1`).
