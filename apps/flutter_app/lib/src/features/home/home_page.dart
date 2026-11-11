@@ -1,0 +1,229 @@
+// Tela inicial de uma assinatura: estado da conta + categorias de TV ao vivo com contagem de canais.
+// (A navegação completa de TV ao vivo / filmes / séries vem nas próximas etapas.)
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:iptv_core/iptv_core.dart';
+
+import '../../providers.dart';
+import '../../theme.dart';
+import '../sources/add_source_page.dart';
+
+class HomePage extends ConsumerStatefulWidget {
+  const HomePage({super.key, required this.source, required this.allSources});
+
+  final SavedSource source;
+  final List<SavedSource> allSources;
+
+  @override
+  ConsumerState<HomePage> createState() => _HomePageState();
+}
+
+class _LiveOverview {
+  _LiveOverview(this.account, this.categories, this.countByCategory, this.totalChannels);
+  final XtreamAccount account;
+  final List<XtreamCategory> categories;
+  final Map<String, int> countByCategory;
+  final int totalChannels;
+}
+
+class _HomePageState extends ConsumerState<HomePage> {
+  late Future<_LiveOverview> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant HomePage old) {
+    super.didUpdateWidget(old);
+    if (old.source.id != widget.source.id) _reload();
+  }
+
+  void _reload() => setState(() => _future = _load());
+
+  Future<_LiveOverview> _load() async {
+    final creds = await ref.read(sourcesRepositoryProvider).credentialsFor(widget.source);
+    if (creds == null) {
+      throw const XtreamException(XtreamErrorKind.authFailed,
+          'A senha desta assinatura não foi encontrada no cofre. Remova e adicione de novo.');
+    }
+    final client = ref.read(xtreamClientFactoryProvider)(creds);
+    final account = await client.login();
+    final cats = await client.liveCategories();
+    final live = await client.liveStreams();
+    final count = <String, int>{};
+    for (final s in live) {
+      final ids = s.categoryIds.isNotEmpty ? s.categoryIds : [?s.categoryId];
+      for (final id in ids) {
+        count[id] = (count[id] ?? 0) + 1;
+      }
+    }
+    return _LiveOverview(account, cats, count, live.length);
+  }
+
+  Future<void> _remove() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Remover assinatura?'),
+        content: Text('"${widget.source.name}" e a senha salva serão apagados deste computador.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Remover')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await ref.read(sourcesRepositoryProvider).remove(widget.source.id);
+    ref.read(selectedSourceProvider.notifier).select(null);
+    ref.invalidate(sourcesProvider);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: widget.allSources.length > 1
+            ? DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: widget.source.id,
+                  items: [
+                    for (final s in widget.allSources) DropdownMenuItem(value: s.id, child: Text(s.name)),
+                  ],
+                  onChanged: (id) => ref.read(selectedSourceProvider.notifier).select(id),
+                ),
+              )
+            : Text(widget.source.name),
+        actions: [
+          IconButton(tooltip: 'Atualizar', icon: const Icon(Icons.refresh), onPressed: _reload),
+          IconButton(
+            tooltip: 'Adicionar assinatura',
+            icon: const Icon(Icons.add),
+            onPressed: () =>
+                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AddSourcePage())),
+          ),
+          IconButton(tooltip: 'Remover assinatura', icon: const Icon(Icons.delete_outline), onPressed: _remove),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: FutureBuilder<_LiveOverview>(
+        future: _future,
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) {
+            return const Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                CircularProgressIndicator(),
+                SizedBox(height: 14),
+                Text('Carregando canais…'),
+              ]),
+            );
+          }
+          if (snap.hasError) {
+            final e = snap.error;
+            final msg = e is XtreamException ? e.message : 'Não foi possível carregar. Tente novamente.';
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.cloud_off_outlined, size: 48, color: AppColors.textSecondary),
+                  const SizedBox(height: 12),
+                  Text(msg, key: const Key('home-error'), textAlign: TextAlign.center),
+                  const SizedBox(height: 16),
+                  FilledButton.tonal(onPressed: _reload, child: const Text('Tentar de novo')),
+                ]),
+              ),
+            );
+          }
+          return _Overview(data: snap.data!);
+        },
+      ),
+    );
+  }
+}
+
+class _Overview extends StatelessWidget {
+  const _Overview({required this.data});
+  final _LiveOverview data;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final a = data.account;
+    final exp = a.expiresAt;
+    final daysLeft = exp?.difference(DateTime.now()).inDays;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Wrap(
+              spacing: 28,
+              runSpacing: 12,
+              children: [
+                _Info(label: 'Status', value: a.status ?? '—', key: const Key('info-status')),
+                _Info(label: 'Vence em', value: exp == null ? 'sem data' : formatDate(exp)),
+                _Info(
+                  label: 'Conexões',
+                  value: '${a.activeConnections ?? '?'} de ${a.maxConnections ?? '?'} em uso',
+                ),
+                _Info(label: 'Canais ao vivo', value: '${data.totalChannels}', key: const Key('info-total')),
+              ],
+            ),
+          ),
+        ),
+        if (daysLeft != null && daysLeft <= 7) ...[
+          const SizedBox(height: 12),
+          Container(
+            key: const Key('expiry-warning'),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.warning.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              daysLeft <= 0
+                  ? 'Sua assinatura vence hoje.'
+                  : 'Sua assinatura vence em $daysLeft ${daysLeft == 1 ? 'dia' : 'dias'}.',
+            ),
+          ),
+        ],
+        const SizedBox(height: 24),
+        Text('TV ao vivo — ${data.categories.length} categorias',
+            style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 10),
+        Card(
+          child: Column(
+            children: [
+              for (final c in data.categories)
+                ListTile(
+                  title: Text(c.name),
+                  trailing: Text('${data.countByCategory[c.id] ?? 0} canais',
+                      style: const TextStyle(color: AppColors.textSecondary)),
+                  // A lista de canais da categoria e o player entram na próxima etapa.
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Info extends StatelessWidget {
+  const _Info({required this.label, required this.value, super.key});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+          const SizedBox(height: 4),
+          Text(value, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+        ],
+      );
+}

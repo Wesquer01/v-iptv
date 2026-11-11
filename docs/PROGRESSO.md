@@ -49,6 +49,22 @@
   Rede por "porta" (`HttpPort`): o núcleo continua sem `dart:io`. Total: **59 testes** passando na VM e em JS.
   Ainda NÃO testado contra o servidor real (precisa do adaptador HTTP do app).
 
+- 10/11/2026 — Fase 2.3: **app Windows criado** (`apps/flutter_app`, Flutter + Riverpod), no mesmo workspace.
+  - Núcleo: `SecretStore` (porta do cofre) e `SourcesRepository` (assinaturas salvas; senha em registro
+    separado; atualiza em vez de duplicar). 69 testes no núcleo.
+  - App: adaptador de rede (`http`) que classifica falhas sem guardar textos com endereço; adaptador do cofre
+    (`flutter_secure_storage` → DPAPI no Windows, conferido no código do pacote: `CryptProtectData`,
+    escopo do usuário do Windows, arquivo `flutter_secure_storage.dat`).
+  - Telas: "Adicionar assinatura" (Xtream; só salva após login OK; senha escondida com botão de mostrar)
+    e tela inicial (status, vencimento, conexões, total de canais, categorias com contagem; aviso de vencimento
+    em até 7 dias; atualizar; adicionar outra; remover com confirmação).
+  - 9 testes do app (fluxo completo com servidor simulado, inclusive "senha nunca aparece fora do campo").
+  - 11/11/2026 — **testado pelo usuário com a assinatura real: funcionou** (login, salvar, tela inicial).
+    Confirmado pelo usuário: título da janela "Player IPTV" e emojis dos nomes de categoria exibidos corretamente.
+  - Ambiente: o build falhou por falta do componente **ATL** do C++ (`atlstr.h`, exigido pelo
+    flutter_secure_storage_windows). Adicionado `Microsoft.VisualStudio.Component.VC.ATL` às Build Tools
+    (o instalador exige rodar como administrador com `--passive`; sem isso sai com código 5007).
+
 ## Pendências do usuário
 - Descobrir modelo e versão webOS da TV LG (Configurações → Suporte → Informações da TV).
 - ~~Colocar canais reais~~ ✅ (gerado pelo `teste_real.ps1`).
@@ -56,8 +72,9 @@
 
 ## Próximo (Fase 2)
 1. ~~Cliente da API Xtream no núcleo~~ ✅ (falta validar contra o servidor real)
-2. Interfaces (ports) de armazenamento e cofre de senhas; adaptadores (HTTP, banco, cofre) no app.
-3. Criar `apps/flutter_app` (Windows) com tela "Adicionar fonte" e player (PlayerEngine + libmpv).
+2. ~~Cofre de senhas e adaptadores HTTP/cofre~~ ✅ (banco SQLite ainda não)
+3. ~~App Windows com tela "Adicionar assinatura"~~ ✅ — falta: lista de canais por categoria e o player
+   (PlayerEngine + libmpv), usando a decisão 0001 para HLS.
 
 ## Fase 1.5 — testes de viabilidade (histórico)
 1. ~~Protótipo de player com streams públicos~~ ✅ — falta repetir com canais reais e teste longo (soak).

@@ -1,0 +1,156 @@
+// Testes de tela do fluxo "Adicionar assinatura" -> tela inicial.
+// Servidor SIMULADO (sem internet) e cofre em memória.
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:iptv_app/src/app.dart';
+import 'package:iptv_app/src/providers.dart';
+import 'package:iptv_core/iptv_core.dart';
+
+class FakeServer implements HttpPort {
+  FakeServer({this.login = loginOk, this.status = 200});
+
+  final String login;
+  final int status;
+  final requests = <Uri>[];
+
+  static const loginOk = '{"user_info":{"auth":1,"status":"Active","exp_date":"4102444800",'
+      '"active_cons":"0","max_connections":"2","allowed_output_formats":["m3u8","ts"]},'
+      '"server_info":{"timezone":"America/Sao_Paulo"}}';
+
+  @override
+  Future<HttpResponseData> get(Uri uri, {Duration timeout = const Duration(seconds: 30)}) async {
+    requests.add(uri);
+    if (status != 200) return HttpResponseData(statusCode: status, body: '<html>erro</html>');
+    final body = switch (uri.queryParameters['action']) {
+      null => login,
+      'get_live_categories' =>
+        '[{"category_id":"1","category_name":"Infantil"},{"category_id":"2","category_name":"Esportes"}]',
+      'get_live_streams' => '[{"stream_id":1,"name":"A","category_id":"1"},'
+          '{"stream_id":2,"name":"B","category_id":"1"},{"stream_id":3,"name":"C","category_id":"2"}]',
+      _ => '[]',
+    };
+    return HttpResponseData(statusCode: 200, body: body);
+  }
+}
+
+Future<InMemorySecretStore> pumpApp(WidgetTester tester, FakeServer server, {InMemorySecretStore? store}) async {
+  final s = store ?? InMemorySecretStore();
+  await tester.pumpWidget(ProviderScope(
+    overrides: [
+      httpPortProvider.overrideWithValue(server),
+      secretStoreProvider.overrideWithValue(s),
+    ],
+    child: const IptvApp(),
+  ));
+  await tester.pumpAndSettle();
+  return s;
+}
+
+Future<void> fill(WidgetTester tester, {String server = 'iptv.example.invalid', String user = 'ana', String pass = 'segredo'}) async {
+  await tester.enterText(find.byKey(const Key('field-server')), server);
+  await tester.enterText(find.byKey(const Key('field-user')), user);
+  await tester.enterText(find.byKey(const Key('field-pass')), pass);
+}
+
+void main() {
+  testWidgets('sem assinatura salva: mostra a tela de boas-vindas com o formulário', (tester) async {
+    await pumpApp(tester, FakeServer());
+    expect(find.text('Bem-vindo'), findsOneWidget);
+    expect(find.byKey(const Key('btn-connect')), findsOneWidget);
+  });
+
+  testWidgets('campos vazios: mostra avisos e não chama o servidor', (tester) async {
+    final server = FakeServer();
+    await pumpApp(tester, server);
+    await tester.tap(find.byKey(const Key('btn-connect')));
+    await tester.pumpAndSettle();
+    expect(find.text('Informe o endereço do servidor.'), findsOneWidget);
+    expect(find.text('Informe o usuário.'), findsOneWidget);
+    expect(find.text('Informe a senha.'), findsOneWidget);
+    expect(server.requests, isEmpty);
+  });
+
+  testWidgets('senha fica escondida e pode ser mostrada', (tester) async {
+    await pumpApp(tester, FakeServer());
+    EditableText pass() => tester.widget<EditableText>(
+        find.descendant(of: find.byKey(const Key('field-pass')), matching: find.byType(EditableText)));
+    expect(pass().obscureText, isTrue);
+    await tester.tap(find.byTooltip('Mostrar senha'));
+    await tester.pump();
+    expect(pass().obscureText, isFalse);
+  });
+
+  testWidgets('login certo: salva no cofre e mostra conta e categorias com contagem', (tester) async {
+    final server = FakeServer();
+    final store = await pumpApp(tester, server);
+    await fill(tester);
+    await tester.tap(find.byKey(const Key('btn-connect')));
+    await tester.pumpAndSettle();
+
+    // Tela inicial
+    expect(find.text('Active'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget); // total de canais
+    expect(find.text('Infantil'), findsOneWidget);
+    expect(find.text('2 canais'), findsOneWidget);
+    expect(find.text('1 canais'), findsOneWidget);
+    expect(find.text('0 de 2 em uso'), findsOneWidget);
+
+    // Cofre: senha em registro próprio, fora da lista
+    final contents = store.debugContents;
+    expect(contents.values.where((v) => v == 'segredo'), hasLength(1));
+    expect(contents[SourcesRepository.indexKey], isNot(contains('segredo')));
+  });
+
+  testWidgets('senha errada: mensagem em português e nada é salvo', (tester) async {
+    final store = await pumpApp(tester, FakeServer(login: '{"user_info":{"auth":0}}'));
+    await fill(tester);
+    await tester.tap(find.byKey(const Key('btn-connect')));
+    await tester.pumpAndSettle();
+    expect(find.text('Usuário ou senha incorretos.'), findsOneWidget);
+    expect(store.debugContents, isEmpty);
+    expect(find.text('Bem-vindo'), findsOneWidget); // continua no formulário
+  });
+
+  testWidgets('servidor fora do ar (522): explica que é o provedor e não mostra a senha', (tester) async {
+    await pumpApp(tester, FakeServer(status: 522));
+    await fill(tester, pass: 'senhaQueNaoPodeAparecer');
+    await tester.tap(find.byKey(const Key('btn-connect')));
+    await tester.pumpAndSettle();
+    final box = find.byKey(const Key('error-box'));
+    expect(box, findsOneWidget);
+    expect(find.descendant(of: box, matching: find.textContaining('provedor')), findsOneWidget);
+    // A senha só pode existir DENTRO do próprio campo de senha, e escondida.
+    // (O localizador de texto também enxerga campos de digitação; por isso a checagem é dupla.)
+    final matches = find.textContaining('senhaQueNaoPodeAparecer').evaluate().toList();
+    expect(matches, hasLength(1));
+    final w = matches.single.widget;
+    expect(w, isA<EditableText>());
+    expect((w as EditableText).obscureText, isTrue);
+    expect(find.descendant(of: find.byKey(const Key('field-pass')), matching: find.byWidget(w)), findsOneWidget);
+  });
+
+  testWidgets('com assinatura já salva: abre direto na tela inicial', (tester) async {
+    final store = InMemorySecretStore();
+    await SourcesRepository(store).saveXtream(
+        XtreamCredentials(server: 'iptv.example.invalid', username: 'ana', password: 'x'),
+        name: 'TV da sala');
+    await pumpApp(tester, FakeServer(), store: store);
+    expect(find.text('TV da sala'), findsOneWidget);
+    expect(find.text('Esportes'), findsOneWidget);
+  });
+
+  testWidgets('remover assinatura pede confirmação e volta para o formulário', (tester) async {
+    final store = InMemorySecretStore();
+    await SourcesRepository(store).saveXtream(
+        XtreamCredentials(server: 'iptv.example.invalid', username: 'ana', password: 'x'));
+    await pumpApp(tester, FakeServer(), store: store);
+    await tester.tap(find.byTooltip('Remover assinatura'));
+    await tester.pumpAndSettle();
+    expect(find.text('Remover assinatura?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Remover'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bem-vindo'), findsOneWidget);
+    expect(store.debugContents.values.where((v) => v == 'x'), isEmpty);
+  });
+}
