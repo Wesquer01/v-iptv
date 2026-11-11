@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:iptv_core/iptv_core.dart';
 
 import '../../theme.dart';
+import '../vod/vod_widgets.dart' show normalizeForSearch;
 import 'player_page.dart';
 
 class ChannelsPage extends StatefulWidget {
@@ -12,11 +13,13 @@ class ChannelsPage extends StatefulWidget {
     required this.channels,
     required this.client,
     required this.format,
+    required this.epg,
   });
 
   final String categoryName;
   final List<XtreamLiveStream> channels;
   final XtreamClient client;
+  final NowNextService epg;
 
   /// 'm3u8' ou 'ts'.
   final String format;
@@ -29,14 +32,15 @@ class _ChannelsPageState extends State<ChannelsPage> {
   String _query = '';
 
   List<XtreamLiveStream> get _filtered {
-    final q = _normalize(_query);
+    final q = normalizeForSearch(_query);
     if (q.isEmpty) return widget.channels;
-    return [for (final c in widget.channels) if (_normalize(c.name).contains(q)) c];
+    return [for (final c in widget.channels) if (normalizeForSearch(c.name).contains(q)) c];
   }
 
   void _open(List<XtreamLiveStream> list, int index) {
     Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => PlayerPage(channels: list, initialIndex: index, client: widget.client, format: widget.format),
+      builder: (_) => PlayerPage(
+          channels: list, initialIndex: index, client: widget.client, format: widget.format, epg: widget.epg),
     ));
   }
 
@@ -111,16 +115,4 @@ class _Logo extends StatelessWidget {
             ),
     );
   }
-}
-
-/// Minúsculas e sem acentos, para a pesquisa achar "Notícias" digitando "noticias".
-String _normalize(String s) {
-  const from = 'áàâãäéèêëíìîïóòôõöúùûüçñ';
-  const to = 'aaaaaeeeeiiiiooooouuuucn';
-  final b = StringBuffer();
-  for (final ch in s.toLowerCase().split('')) {
-    final i = from.indexOf(ch);
-    b.write(i >= 0 ? to[i] : ch);
-  }
-  return b.toString().trim();
 }

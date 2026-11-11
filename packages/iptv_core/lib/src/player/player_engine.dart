@@ -54,5 +54,25 @@ abstract interface class PlayerEngine {
   /// `null` desliga a legenda.
   Future<void> selectSubtitle(String? id);
 
+  // ---- Controles de filmes/episódios (em canal ao vivo são ignorados pela interface) ----
+
+  /// Posição, duração e pausa — emitido algumas vezes por segundo durante a reprodução.
+  Stream<PlaybackProgress> get progress;
+  Future<void> pause();
+  Future<void> resume();
+  Future<void> seek(Duration position);
+
   Future<void> dispose();
+}
+
+class PlaybackProgress {
+  const PlaybackProgress({required this.position, required this.duration, required this.paused});
+
+  final Duration position;
+
+  /// Zero quando ainda desconhecida (ou em canal ao vivo).
+  final Duration duration;
+  final bool paused;
+
+  static const zero = PlaybackProgress(position: Duration.zero, duration: Duration.zero, paused: false);
 }

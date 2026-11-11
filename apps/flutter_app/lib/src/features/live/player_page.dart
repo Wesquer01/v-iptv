@@ -1,5 +1,7 @@
 // Tela do player de TV ao vivo.
-// Teclado: ↑/PgUp canal anterior · ↓/PgDn próximo · ←/→ volume · M mudo · A áudio · L legenda · Esc voltar.
+// Teclado: ↑/PgUp canal anterior · ↓/PgDn próximo · ←/→ volume · M mudo · A áudio · L legenda ·
+//          F tela cheia · Esc sai da tela cheia (ou volta, se não estiver em tela cheia).
+// Mouse: clique duplo no vídeo alterna tela cheia.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -7,6 +9,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iptv_core/iptv_core.dart';
 
+import '../../platform/fullscreen.dart';
+import '../player/player_widgets.dart';
 import '../../platform/mpv_engine.dart';
 import '../../providers.dart';
 import '../../theme.dart';
@@ -18,12 +22,14 @@ class PlayerPage extends ConsumerStatefulWidget {
     required this.initialIndex,
     required this.client,
     required this.format,
+    required this.epg,
   });
 
   final List<XtreamLiveStream> channels;
   final int initialIndex;
   final XtreamClient client;
   final String format;
+  final NowNextService epg;
 
   @override
   ConsumerState<PlayerPage> createState() => _PlayerPageState();
@@ -43,10 +49,16 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   Timer? _zapTimer;
   final _focus = FocusNode();
 
+  bool _fullscreen = false;
+  late final FullscreenPort _fs;
+  NowNext _nowNext = NowNext.empty;
+  Timer? _epgTimer;
+
   @override
   void initState() {
     super.initState();
     _index = widget.initialIndex;
+    _fs = ref.read(fullscreenProvider); // guardado aqui: o dispose também precisa dele
     _engine = ref.read(playerEngineFactoryProvider)();
     _ctl = PlaybackController(
       engine: _engine,
@@ -61,6 +73,22 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     }));
     _playCurrent();
     _bumpOverlay();
+    _loadEpg();
+    // Atualiza a barra de progresso e troca "agora" quando o programa acaba (usa o cache;
+    // só vai à rede quando o cache vence).
+    _epgTimer = Timer.periodic(const Duration(seconds: 30), (_) => _loadEpg());
+  }
+
+  Future<void> _loadEpg() async {
+    final id = _channel.streamId;
+    final nn = await widget.epg.get(id);
+    if (mounted && _channel.streamId == id) setState(() => _nowNext = nn);
+  }
+
+  Future<void> _toggleFullscreen() async {
+    final goFull = !_fullscreen;
+    setState(() => _fullscreen = goFull);
+    await (goFull ? _fs.enter() : _fs.exit());
   }
 
   XtreamLiveStream get _channel => widget.channels[_index];
@@ -79,10 +107,17 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   void _zap(int delta) {
     final n = widget.channels.length;
     if (n < 2) return;
-    setState(() => _index = (_index + delta + n) % n);
+    setState(() {
+      _index = (_index + delta + n) % n;
+      // Mostra na hora o que já estiver no cache; o resto chega quando o canal abrir.
+      _nowNext = widget.epg.peek(_channel.streamId) ?? NowNext.empty;
+    });
     _bumpOverlay();
     _zapTimer?.cancel();
-    _zapTimer = Timer(const Duration(milliseconds: 350), _playCurrent);
+    _zapTimer = Timer(const Duration(milliseconds: 350), () {
+      _playCurrent();
+      _loadEpg();
+    });
   }
 
   void _bumpOverlay() {
@@ -139,8 +174,14 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       _cycleAudio();
     } else if (k == LogicalKeyboardKey.keyL) {
       _cycleSubtitle();
+    } else if (k == LogicalKeyboardKey.keyF) {
+      _toggleFullscreen();
     } else if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.backspace) {
-      Navigator.of(context).maybePop();
+      if (_fullscreen) {
+        _toggleFullscreen();
+      } else {
+        Navigator.of(context).maybePop();
+      }
     } else if (k == LogicalKeyboardKey.enter && _state.phase == PlaybackPhase.failed) {
       _ctl.retry();
     } else {
@@ -153,6 +194,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   void dispose() {
     _overlayTimer?.cancel();
     _zapTimer?.cancel();
+    _epgTimer?.cancel();
+    // Saiu do player em tela cheia (ex.: botão voltar): devolve a janela ao normal.
+    if (_fullscreen) unawaited(_fs.exit());
     for (final s in _subs) {
       s.cancel();
     }
@@ -187,10 +231,15 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
           body: Stack(
             fit: StackFit.expand,
             children: [
-              Center(child: _engine.buildVideoView()),
+              GestureDetector(
+                key: const Key('video-area'),
+                behavior: HitTestBehavior.opaque,
+                onDoubleTap: _toggleFullscreen,
+                child: Center(child: _engine.buildVideoView()),
+              ),
               if (_statusText != null)
                 Center(
-                  child: _Pill(
+                  child: PlayerPill(
                     key: const Key('player-status'),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       const SizedBox(
@@ -202,7 +251,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                 ),
               if (failed)
                 Center(
-                  child: _Pill(
+                  child: PlayerPill(
                     key: const Key('player-failed'),
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                       const Icon(Icons.error_outline, color: AppColors.danger, size: 36),
@@ -266,6 +315,14 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                 style: const TextStyle(color: AppColors.textSecondary)),
           ]),
         ),
+        if (!_nowNext.isEmpty)
+          Align(
+            alignment: Alignment.topLeft,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(62, 0, 20, 0),
+              child: _NowNextView(data: _nowNext),
+            ),
+          ),
         const Spacer(),
         Container(
           padding: const EdgeInsets.fromLTRB(16, 28, 16, 14),
@@ -290,7 +347,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
               child: Slider(value: _muted ? 0 : _volume, max: 100, onChanged: _setVolume),
             ),
             const Spacer(),
-            _TrackMenu(
+            TrackMenu(
               tooltip: 'Áudio (A)',
               icon: Icons.audiotrack,
               tracks: _engine.audioTracks,
@@ -298,13 +355,19 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
               allowOff: false,
               onSelected: (id) => _engine.selectAudio(id!),
             ),
-            _TrackMenu(
+            TrackMenu(
               tooltip: 'Legendas (L)',
               icon: Icons.subtitles_outlined,
               tracks: _engine.subtitleTracks,
               selectedId: _engine.selectedSubtitleId,
               allowOff: true,
               onSelected: _engine.selectSubtitle,
+            ),
+            IconButton(
+              key: const Key('btn-fullscreen'),
+              tooltip: _fullscreen ? 'Sair da tela cheia (F)' : 'Tela cheia (F)',
+              icon: Icon(_fullscreen ? Icons.fullscreen_exit : Icons.fullscreen),
+              onPressed: _toggleFullscreen,
             ),
           ]),
         ),
@@ -313,47 +376,54 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   }
 }
 
-class _TrackMenu extends StatelessWidget {
-  const _TrackMenu({
-    required this.tooltip,
-    required this.icon,
-    required this.tracks,
-    required this.selectedId,
-    required this.allowOff,
-    required this.onSelected,
-  });
+class _NowNextView extends StatelessWidget {
+  const _NowNextView({required this.data});
+  final NowNext data;
 
-  final String tooltip;
-  final IconData icon;
-  final List<MediaTrackInfo> tracks;
-  final String? selectedId;
-  final bool allowOff;
-  final Future<void> Function(String?) onSelected;
+  static String _hm(DateTime d) {
+    final l = d.toLocal();
+    return '${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
+  }
 
   @override
   Widget build(BuildContext context) {
-    final enabled = tracks.isNotEmpty;
-    return PopupMenuButton<String>(
-      tooltip: enabled ? tooltip : '$tooltip — nenhuma disponível',
-      enabled: enabled,
-      icon: Icon(icon, color: enabled ? null : AppColors.textSecondary.withValues(alpha: 0.4)),
-      onSelected: (v) => onSelected(v == '__off__' ? null : v),
-      itemBuilder: (_) => [
-        if (allowOff) CheckedPopupMenuItem(value: '__off__', checked: selectedId == null, child: const Text('Desligada')),
-        for (final t in tracks) CheckedPopupMenuItem(value: t.id, checked: t.id == selectedId, child: Text(t.label)),
-      ],
+    final now = data.now;
+    final next = data.next;
+    final progress = data.progressAt(DateTime.now());
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 560),
+      child: Column(
+        key: const Key('now-next'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (now != null) ...[
+            Text.rich(TextSpan(children: [
+              const TextSpan(text: 'Agora  ', style: TextStyle(color: AppColors.accent, fontWeight: FontWeight.w600)),
+              TextSpan(text: '${_hm(now.start)}–${_hm(now.end)}  ', style: const TextStyle(color: AppColors.textSecondary)),
+              TextSpan(text: now.title),
+            ]), maxLines: 1, overflow: TextOverflow.ellipsis),
+            if (progress != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6, bottom: 6),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(2),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 3,
+                    backgroundColor: Colors.white24,
+                  ),
+                ),
+              ),
+          ],
+          if (next != null)
+            Text.rich(TextSpan(children: [
+              const TextSpan(text: 'Depois  ', style: TextStyle(color: AppColors.textSecondary, fontWeight: FontWeight.w600)),
+              TextSpan(text: '${_hm(next.start)}  ', style: const TextStyle(color: AppColors.textSecondary)),
+              TextSpan(text: next.title, style: const TextStyle(color: AppColors.textSecondary)),
+            ]), maxLines: 1, overflow: TextOverflow.ellipsis),
+        ],
+      ),
     );
   }
 }
 
-class _Pill extends StatelessWidget {
-  const _Pill({super.key, required this.child});
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-        decoration: BoxDecoration(color: const Color(0xD9101216), borderRadius: BorderRadius.circular(14)),
-        child: child,
-      );
-}

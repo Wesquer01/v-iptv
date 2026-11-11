@@ -6,8 +6,13 @@
 //  - O fluxo `error` do media_kit são LINHAS DE LOG de nível "error" (inclui erros não fatais,
 //    como um quadro corrompido, comuns em IPTV, e podem conter a URL com senha).
 //    Por isso NÃO usamos esse fluxo para decidir falha nem para mostrar mensagem.
-//  - Falha real ao abrir: o mpv volta a ficar ocioso (idle-active = yes) enquanto
-//    esperávamos um vídeo -> erro com mensagem genérica, sem URL.
+//  - Falha real ao abrir: o mpv COMEÇA a trabalhar no vídeo pedido (idle-active = no) e DEPOIS
+//    volta a ficar ocioso (idle-active = yes) -> erro com mensagem genérica, sem URL.
+//    O "yes" que chega logo depois de open() NÃO é falha: diagnóstico de 11/11/2026
+//    (tool/diag_engine_main.dart) mostrou que (a) o primeiro aviso ao começar a observar a
+//    propriedade é o valor atual "yes", e chega ~600 ms depois, quando um filme já foi aberto;
+//    (b) ao trocar de vídeo, o mpv fica ocioso por um instante (yes -> no em ~5 ms).
+//    Tratar esses "yes" como falha mostrava "Não foi possível abrir" com o filme tocando.
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
@@ -21,7 +26,8 @@ abstract interface class AppPlayerEngine implements PlayerEngine {
 }
 
 class MpvEngine implements AppPlayerEngine {
-  MpvEngine()
+  /// [debugLog]: diagnóstico interno (eventos do motor). Nunca recebe URLs.
+  MpvEngine({this.debugLog})
       : _player = Player(
           configuration: const PlayerConfiguration(
             // Buffer moderado; ajuste fino na Fase 4 (testes de longa duração).
@@ -35,7 +41,12 @@ class MpvEngine implements AppPlayerEngine {
       // Tempo máximo sem resposta da rede antes do mpv desistir (segundos).
       unawaited(native.setProperty('network-timeout', '15'));
       unawaited(native.observeProperty('idle-active', (v) async {
-        if (v == 'yes' && _expectingMedia) {
+        debugLog?.call('idle-active=$v expectingMedia=$_expectingMedia startedSinceOpen=$_activeSinceOpen');
+        if (v == 'no') {
+          _activeSinceOpen = true; // o mpv começou a trabalhar no vídeo pedido
+          return;
+        }
+        if (v == 'yes' && _expectingMedia && _activeSinceOpen) {
           _expectingMedia = false;
           _emit(const EngineStatus(EngineState.error, errorMessage: 'Não foi possível abrir o canal.'));
         }
@@ -49,30 +60,91 @@ class MpvEngine implements AppPlayerEngine {
       }),
       _player.stream.tracks.listen((_) => _tracks.add(null)),
       _player.stream.track.listen((_) => _tracks.add(null)),
+      _player.stream.position.listen((p) {
+        // Só depois de o mpv começar o vídeo NOVO (idle-active=no após o open): antes disso,
+        // as posições ainda são do vídeo anterior, que continua tocando por ~100 ms (cenários B e C).
+        if (_expectingMedia && _activeSinceOpen && !_progressedSinceOpen && p > Duration.zero && p != _positionAtOpen) {
+          _progressedSinceOpen = true;
+        }
+        _update();
+        _emitProgress();
+      }),
+      // Só diagnóstico por enquanto (o texto pode conter a URL: endereços são mascarados).
+      _player.stream.error.listen((e) => debugLog?.call('mpv-error: ${e.replaceAll(RegExp(r'\w+://\S+'), '<url>')}')),
+      _player.stream.duration.listen((_) => _emitProgress(force: true)),
+      _player.stream.playing.listen((_) => _emitProgress(force: true)),
     ]);
   }
 
+  final _progress = StreamController<PlaybackProgress>.broadcast();
+  DateTime _lastProgress = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// No máximo ~4 atualizações de posição por segundo: o mpv informa a posição com
+  /// frequência bem maior, e redesenhar a tela a cada uma gastaria CPU à toa.
+  void _emitProgress({bool force = false}) {
+    if (!_expectingMedia || _progress.isClosed) return;
+    final now = DateTime.now();
+    if (!force && now.difference(_lastProgress) < const Duration(milliseconds: 250)) return;
+    _lastProgress = now;
+    final s = _player.state;
+    _progress.add(PlaybackProgress(
+      position: s.position,
+      duration: s.duration,
+      paused: !s.playing && !s.buffering,
+    ));
+  }
+
+  @override
+  Stream<PlaybackProgress> get progress => _progress.stream;
+
+  @override
+  Future<void> pause() => _player.pause();
+
+  @override
+  Future<void> resume() => _player.play();
+
+  @override
+  Future<void> seek(Duration position) => _player.seek(position < Duration.zero ? Duration.zero : position);
+
   final Player _player;
+  final void Function(String)? debugLog;
   late final VideoController _video;
   final _status = StreamController<EngineStatus>.broadcast();
   final _tracks = StreamController<void>.broadcast();
   final _subs = <StreamSubscription<Object?>>[];
   bool _expectingMedia = false;
+
+  /// Verdadeiro depois que o mpv sai do ócio para o vídeo pedido no último open().
+  bool _activeSinceOpen = false;
+
+  /// Verdadeiro quando chegou uma posição NOVA (do vídeo pedido) depois do último open().
+  bool _progressedSinceOpen = false;
+  Duration _positionAtOpen = Duration.zero;
   EngineState _last = EngineState.idle;
 
   void _update() {
     if (!_expectingMedia) return;
     final s = _player.state;
+    // "Tocando" só quando o vídeo realmente anda: no início o media_kit já marca playing=true
+    // antes de carregar qualquer coisa (visto no diagnóstico de 11/11/2026). Exige posição > 0
+    // ou imagem com tamanho conhecido (a posição cobre também canais só de áudio).
+    // Ao trocar de vídeo, o estado ainda carrega a posição/tamanho do vídeo ANTERIOR por alguns ms
+    // (visto no diagnóstico, cenários B e C). Por isso só vale uma posição nova, recebida depois
+    // do open() e diferente da que existia no momento da troca.
+    final reallyPlaying = s.playing && _progressedSinceOpen;
     if (s.buffering) {
-      _emit(const EngineStatus(EngineState.buffering));
-    } else if (s.playing) {
+      if (_last == EngineState.playing) _emit(const EngineStatus(EngineState.buffering));
+    } else if (reallyPlaying) {
       _emit(const EngineStatus(EngineState.playing));
     }
+    // Pausado pelo usuário (playing=false, buffering=false): não é falha nem carregamento;
+    // o estado do controle continua "tocando" e a tela mostra o ícone de pausa.
   }
 
   void _emit(EngineStatus s) {
     if (s.state == _last && s.state != EngineState.error) return; // evita repetir o mesmo estado
     _last = s.state;
+    debugLog?.call('status=${s.state.name}');
     if (!_status.isClosed) _status.add(s);
   }
 
@@ -81,7 +153,11 @@ class MpvEngine implements AppPlayerEngine {
 
   @override
   Future<void> open(Uri uri) async {
+    debugLog?.call('open()');
     _expectingMedia = true;
+    _activeSinceOpen = false;
+    _progressedSinceOpen = false;
+    _positionAtOpen = _player.state.position;
     _last = EngineState.idle;
     _emit(const EngineStatus(EngineState.opening));
     await _player.open(Media(uri.toString()), play: true);
@@ -148,6 +224,7 @@ class MpvEngine implements AppPlayerEngine {
     }
     await _status.close();
     await _tracks.close();
+    await _progress.close();
     await _player.dispose();
   }
 }

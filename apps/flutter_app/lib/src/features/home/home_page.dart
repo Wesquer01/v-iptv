@@ -7,6 +7,9 @@ import 'package:iptv_core/iptv_core.dart';
 import '../../providers.dart';
 import '../../theme.dart';
 import '../live/channels_page.dart';
+import '../vod/movies_pages.dart';
+import '../vod/series_pages.dart';
+import '../vod/vod_widgets.dart';
 import '../sources/add_source_page.dart';
 
 class HomePage extends ConsumerStatefulWidget {
@@ -20,8 +23,16 @@ class HomePage extends ConsumerStatefulWidget {
 }
 
 class _LiveOverview {
-  _LiveOverview(this.client, this.account, this.categories, this.byCategory, this.totalChannels);
+  _LiveOverview(this.client, this.account, this.categories, this.byCategory, this.totalChannels)
+      : epg = NowNextService(client.shortEpg),
+        catalog = VodCatalog(client);
   final XtreamClient client;
+
+  /// "Agora/Depois" com cache, compartilhado por todas as telas desta assinatura.
+  final NowNextService epg;
+
+  /// Filmes e séries sob demanda, com cache (decisão 0002).
+  final VodCatalog catalog;
   final XtreamAccount account;
   final List<XtreamCategory> categories;
   final Map<String, List<XtreamLiveStream>> byCategory;
@@ -34,6 +45,9 @@ class _LiveOverview {
 
 class _HomePageState extends ConsumerState<HomePage> {
   late Future<_LiveOverview> _future;
+
+  /// 0 = TV ao vivo, 1 = Filmes, 2 = Séries.
+  int _section = 0;
 
   @override
   void initState() {
@@ -145,7 +159,41 @@ class _HomePageState extends ConsumerState<HomePage> {
               ),
             );
           }
-          return _Overview(data: snap.data!);
+          final data = snap.data!;
+          return Row(children: [
+            NavigationRail(
+              key: const Key('main-nav'),
+              selectedIndex: _section,
+              onDestinationSelected: (i) => setState(() => _section = i),
+              labelType: NavigationRailLabelType.all,
+              backgroundColor: AppColors.background,
+              destinations: const [
+                NavigationRailDestination(icon: Icon(Icons.live_tv_outlined), selectedIcon: Icon(Icons.live_tv), label: Text('TV ao vivo')),
+                NavigationRailDestination(icon: Icon(Icons.movie_outlined), selectedIcon: Icon(Icons.movie), label: Text('Filmes')),
+                NavigationRailDestination(icon: Icon(Icons.video_library_outlined), selectedIcon: Icon(Icons.video_library), label: Text('Séries')),
+              ],
+            ),
+            const VerticalDivider(width: 1),
+            Expanded(
+              child: switch (_section) {
+                1 => CategoryListView(
+                    key: const Key('movies-section'),
+                    load: data.catalog.movieCategories,
+                    emptyText: 'Esta assinatura não tem filmes.',
+                    onOpen: (c) => Navigator.of(context).push(MaterialPageRoute<void>(
+                        builder: (_) => MoviesGridPage(category: c, catalog: data.catalog))),
+                  ),
+                2 => CategoryListView(
+                    key: const Key('series-section'),
+                    load: data.catalog.seriesCategories,
+                    emptyText: 'Esta assinatura não tem séries.',
+                    onOpen: (c) => Navigator.of(context).push(MaterialPageRoute<void>(
+                        builder: (_) => SeriesGridPage(category: c, catalog: data.catalog))),
+                  ),
+                _ => _Overview(data: data),
+              },
+            ),
+          ]);
         },
       ),
     );
@@ -223,6 +271,7 @@ class _Overview extends StatelessWidget {
                       channels: data.byCategory[c.id] ?? const [],
                       client: data.client,
                       format: data.format,
+                      epg: data.epg,
                     ),
                   )),
                 ),

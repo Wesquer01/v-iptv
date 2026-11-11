@@ -3,12 +3,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iptv_core/iptv_core.dart';
 
+import 'platform/fullscreen.dart';
 import 'platform/http_adapter.dart';
 import 'platform/mpv_engine.dart';
 import 'platform/secure_store_adapter.dart';
 
 /// Cria um motor de reprodução novo (um por tela de player).
 final playerEngineFactoryProvider = Provider<AppPlayerEngine Function()>((ref) => MpvEngine.new);
+
+/// Tela cheia da janela (nos testes: versão falsa que só registra os pedidos).
+final fullscreenProvider = Provider<FullscreenPort>((ref) => const NativeFullscreen());
 
 /// Função de espera usada pelo controle de reprodução (reconexão/vigias).
 /// Nos testes é trocada por uma espera controlada.

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iptv_app/src/app.dart';
+import 'package:iptv_app/src/platform/fullscreen.dart';
 import 'package:iptv_app/src/platform/mpv_engine.dart';
 import 'package:iptv_app/src/providers.dart';
 import 'package:iptv_core/iptv_core.dart';
@@ -45,18 +46,64 @@ class FakeEngine implements AppPlayerEngine {
   Future<void> selectAudio(String id) async {}
   @override
   Future<void> selectSubtitle(String? id) async {}
+
+  final _progress = StreamController<PlaybackProgress>.broadcast();
+  final seeks = <Duration>[];
+  var pauses = 0, resumes = 0;
+  bool paused = false;
+  Duration position = Duration.zero;
+  Duration duration = Duration.zero;
+
+  void emitProgress({Duration? pos, Duration? dur, bool? isPaused}) {
+    position = pos ?? position;
+    duration = dur ?? duration;
+    paused = isPaused ?? paused;
+    _progress.add(PlaybackProgress(position: position, duration: duration, paused: paused));
+  }
+
+  @override
+  Stream<PlaybackProgress> get progress => _progress.stream;
+  @override
+  Future<void> pause() async {
+    pauses++;
+    emitProgress(isPaused: true);
+  }
+
+  @override
+  Future<void> resume() async {
+    resumes++;
+    emitProgress(isPaused: false);
+  }
+
+  @override
+  Future<void> seek(Duration p) async {
+    seeks.add(p);
+    emitProgress(pos: p);
+  }
+
   @override
   Future<void> dispose() async {
     disposed = true;
     await _status.close();
+    await _progress.close();
   }
+}
+
+class FakeFullscreen implements FullscreenPort {
+  final calls = <String>[];
+  @override
+  Future<void> enter() async => calls.add('enter');
+  @override
+  Future<void> exit() async => calls.add('exit');
 }
 
 void main() {
   late FakeEngine engine;
+  late FakeFullscreen fullscreen;
 
   Future<void> start(WidgetTester tester) async {
     engine = FakeEngine();
+    fullscreen = FakeFullscreen();
     final store = InMemorySecretStore();
     await SourcesRepository(store).saveXtream(
         XtreamCredentials(server: 'iptv.example.invalid', username: 'ana', password: 'segredo'));
@@ -65,6 +112,7 @@ void main() {
         httpPortProvider.overrideWithValue(FakeServer()),
         secretStoreProvider.overrideWithValue(store),
         playerEngineFactoryProvider.overrideWithValue(() => engine),
+        fullscreenProvider.overrideWithValue(fullscreen),
         // Esperas de reconexão nunca terminam sozinhas no teste (controladas).
         playbackDelayProvider.overrideWithValue((_) => Completer<void>().future),
       ],
@@ -135,6 +183,56 @@ void main() {
     expect(find.byKey(const Key('channel-search')), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
     expect(engine.disposed, isTrue);
+  });
+
+  Future<void> openPlayerA(WidgetTester tester) async {
+    await start(tester);
+    await openInfantil(tester);
+    await tester.tap(find.byKey(const ValueKey('ch-1')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    // a resposta do EPG (servidor simulado) chega depois de alguns ciclos
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump();
+  }
+
+  testWidgets('player mostra "Agora" e "Depois" do canal, com barra de progresso', (tester) async {
+    await openPlayerA(tester);
+    expect(find.byKey(const Key('now-next')), findsOneWidget);
+    expect(find.textContaining('Programa atual do 1', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Próximo do 1', findRichText: true), findsOneWidget);
+    final bar = tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator));
+    expect(bar.value, closeTo(0.5, 0.05)); // começou há 30 min, dura 1 h
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('tela cheia: F entra; Esc sai da tela cheia; Esc de novo volta', (tester) async {
+    await openPlayerA(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.pump();
+    expect(fullscreen.calls, ['enter']);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(fullscreen.calls, ['enter', 'exit']);
+    expect(find.byKey(const Key('fake-video')), findsOneWidget); // continua no player
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const Key('channel-search')), findsOneWidget); // voltou
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('sair do player estando em tela cheia devolve a janela ao normal', (tester) async {
+    await openPlayerA(tester);
+    await tester.tap(find.byKey(const Key('btn-fullscreen')));
+    await tester.pump();
+    expect(fullscreen.calls, ['enter']);
+    await tester.tap(find.byTooltip('Voltar (Esc)'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(fullscreen.calls, ['enter', 'exit']);
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('senha da assinatura não aparece em nenhum texto da tela do player', (tester) async {

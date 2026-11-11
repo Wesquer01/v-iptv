@@ -1,5 +1,7 @@
 // Testes de tela do fluxo "Adicionar assinatura" -> tela inicial.
 // Servidor SIMULADO (sem internet) e cofre em memória.
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,9 +30,32 @@ class FakeServer implements HttpPort {
         '[{"category_id":"1","category_name":"Infantil"},{"category_id":"2","category_name":"Esportes"}]',
       'get_live_streams' => '[{"stream_id":1,"name":"A","category_id":"1"},'
           '{"stream_id":2,"name":"B","category_id":"1"},{"stream_id":3,"name":"C","category_id":"2"}]',
+      'get_short_epg' => _epg(uri.queryParameters['stream_id']),
+      'get_vod_categories' => '[{"category_id":"10","category_name":"Ação"},{"category_id":"11","category_name":"Comédia"}]',
+      'get_vod_streams' => uri.queryParameters['category_id'] == '10'
+          ? '[{"stream_id":"55","name":"Filme Um","rating":"7.5","container_extension":"mkv"},'
+              '{"stream_id":"56","name":"Filme Dois","container_extension":"mp4"}]'
+          : '[]',
+      'get_vod_info' => '{"info":{"plot":"Sinopse do filme.","duration":"01:42:10","genre":"Ação",'
+          '"releasedate":"2020-01-01"},"movie_data":{"container_extension":"mkv"}}',
+      'get_series_categories' => '[{"category_id":"20","category_name":"Drama"}]',
+      'get_series' => '[{"series_id":"300","name":"Série X","plot":"Sobre a série."}]',
+      'get_series_info' => '{"info":{"plot":"Sobre a série."},"episodes":{'
+          '"1":[{"id":"801","episode_num":1,"title":"Piloto","container_extension":"mp4"},'
+          '{"id":"802","episode_num":2,"title":"Segundo","container_extension":"mp4"}],'
+          '"2":[{"id":"901","episode_num":1,"title":"Volta","container_extension":"mkv"}]}}',
       _ => '[]',
     };
     return HttpResponseData(statusCode: 200, body: body);
+  }
+
+  /// EPG curto em Base64, com o programa atual começando 30 min atrás (relativo ao relógio real).
+  static String _epg(String? id) {
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    String b64(String s) => base64.encode(utf8.encode(s));
+    return '{"epg_listings":['
+        '{"title":"${b64('Programa atual do $id')}","start_timestamp":"${now - 1800}","stop_timestamp":"${now + 1800}"},'
+        '{"title":"${b64('Próximo do $id')}","start_timestamp":"${now + 1800}","stop_timestamp":"${now + 5400}"}]}';
   }
 }
 

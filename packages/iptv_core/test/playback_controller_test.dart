@@ -58,6 +58,22 @@ class FakeEngine implements PlayerEngine {
   Future<void> selectAudio(String id) async {}
   @override
   Future<void> selectSubtitle(String? id) async {}
+  final _progress = StreamController<PlaybackProgress>.broadcast();
+  final seeks = <Duration>[];
+
+  Future<void> emitPosition(Duration p) async {
+    _progress.add(PlaybackProgress(position: p, duration: const Duration(hours: 2), paused: false));
+    await pumpEventQueue();
+  }
+
+  @override
+  Stream<PlaybackProgress> get progress => _progress.stream;
+  @override
+  Future<void> pause() async {}
+  @override
+  Future<void> resume() async {}
+  @override
+  Future<void> seek(Duration position) async => seeks.add(position);
   @override
   Future<void> dispose() async => _status.close();
 }
@@ -258,6 +274,63 @@ void main() {
       await ctl.play(movie);
       await engine.emit(EngineState.error);
       expect(ctl.state.phase, PlaybackPhase.failed);
+    });
+
+    test('"Tentar de novo" no filme continua de onde parou', () async {
+      await ctl.play(movie);
+      await engine.emit(EngineState.playing);
+      await engine.emitPosition(const Duration(minutes: 42));
+      await engine.emit(EngineState.error);
+      await ctl.retry();
+      expect(engine.seeks, isEmpty); // só pula quando voltar a tocar
+      await engine.emit(EngineState.playing);
+      expect(engine.seeks, [const Duration(minutes: 42)]);
+    });
+
+    test('começar filme numa posição (retomada)', () async {
+      await ctl.play(movie, startAt: const Duration(minutes: 10));
+      await engine.emit(EngineState.playing);
+      await engine.emit(EngineState.buffering);
+      await engine.emit(EngineState.playing);
+      expect(engine.seeks, [const Duration(minutes: 10)]); // uma vez só
+    });
+
+    test('falhou, mas o vídeo começou a tocar mesmo assim: a mensagem de erro some', () async {
+      await ctl.play(movie);
+      await engine.emit(EngineState.error); // falha (verdadeira ou falsa)
+      expect(ctl.state.phase, PlaybackPhase.failed);
+      await engine.emit(EngineState.playing);
+      expect(ctl.state.phase, PlaybackPhase.playing);
+      expect(ctl.state.message, isNull);
+    });
+
+    test('depois de parar, nem "tocando" tardio do motor reabre o estado', () async {
+      await ctl.play(movie);
+      await ctl.stop();
+      await engine.emit(EngineState.playing);
+      expect(ctl.state.phase, PlaybackPhase.idle);
+    });
+
+    test('canal ao vivo ignora posição inicial', () async {
+      await ctl.play(live('1'), startAt: const Duration(minutes: 10));
+      await engine.emit(EngineState.playing);
+      expect(engine.seeks, isEmpty);
+    });
+
+    test('filme carregando: espera 45 s (não 15) antes de considerar travado', () async {
+      final c = PlaybackController(
+          engine: engine,
+          http: http,
+          policy: const ReconnectPolicy(stallTimeout: stall, vodStallTimeout: Duration(seconds: 45)),
+          delay: delays.call);
+      await c.play(movie);
+      await engine.emit(EngineState.playing);
+      await engine.emit(EngineState.buffering);
+      await delays.fire(stall);
+      expect(c.state.phase, PlaybackPhase.buffering);
+      await delays.fire(const Duration(seconds: 45));
+      expect(c.state.phase, PlaybackPhase.failed);
+      await c.dispose();
     });
   });
 

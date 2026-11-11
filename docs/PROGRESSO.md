@@ -93,6 +93,42 @@
   - Observação: o teste automático de abertura usou a assinatura que estava salva no app (login normal do app).
     A partir daqui, testes de abertura com assinatura salva ficam com o usuário.
 
+- 11/11/2026 — Fase 2.5/3: **tela cheia e "Agora/Depois" (EPG curto)** no player.
+  - Núcleo: `NowNextService` — cache por canal (10 min), pedidos simultâneos do mesmo canal viram um,
+    falha não quebra (espera 2 min antes de tentar de novo), cache limitado a 300 canais (sai o usado há mais
+    tempo), busca antes do prazo só quando toda a grade em cache já acabou. `pickNowNext` escolhe atual e
+    próximo mesmo com a lista fora de ordem e com "buracos". 15 testes.
+  - **Bug encontrado nos testes:** `whenComplete(() => _inFlight.remove(id))` devolvia o próprio Future em
+    andamento e o `whenComplete` esperava por ele mesmo → travamento. Corrigido; nenhum outro uso do padrão no projeto.
+  - App: "Agora 14:00–15:00 Título" + barra de progresso + "Depois 15:00 Título" no topo do player; ao zapear
+    mostra o que já está em cache na hora; atualiza a cada 30 s (do cache).
+  - Tela cheia nativa do media_kit_video (sem biblioteca nova): F, clique duplo no vídeo ou botão; Esc sai da
+    tela cheia antes de sair do player; sair do player em tela cheia devolve a janela ao normal. 15 testes do app.
+  - 11/11/2026 — **testado pelo usuário com a assinatura real: "funcionou bem"** (tela cheia e Agora/Depois).
+    Horários do EPG conferidos pelo usuário: batem com o horário de Brasília (conversão UTC → hora local OK).
+
+- 11/11/2026 — Fase 3: **Filmes e Séries** (priorizados porque a assinatura de teste vence em 13/11 e
+  precisam do servidor real).
+  - Núcleo: `PlayerEngine` ganhou pausar/continuar/pular e fluxo de posição/duração; `AsyncCache` genérico
+    (prazo, pedidos simultâneos viram um, erro não fica guardado, tamanho limitado); `VodCatalog` (categorias,
+    filmes/séries por categoria e detalhes, em cache, sob demanda — decisão 0002).
+  - Controle: filmes têm 45 s de paciência carregando (avançar em servidor lento) antes de falhar;
+    "Tentar de novo" em filme continua de onde parou; `play(startAt:)` para retomada. 118 testes no núcleo.
+  - App: menu lateral TV ao vivo / Filmes / Séries; categorias com pesquisa; grade de capas responsiva
+    (decodificadas em 300 px); detalhe do filme (sinopse, duração, gênero, ano, nota, elenco) e da série
+    (temporadas + episódios); player de filmes com barra arrastável, tempo, Espaço pausa, ←/→ 10 s, ↑/↓ volume,
+    N próximo episódio, tela cheia, áudio/legenda; "Terminou" com "Próximo episódio".
+  - Peças de player compartilhadas entre TV ao vivo e filmes (`features/player/player_widgets.dart`);
+    pesquisa sem acento unificada (`normalizeForSearch`).
+  - 18 testes do app (3 novos fluxos: filmes, controles do player, séries).
+  - **Ainda não:** "continuar assistindo" entre sessões (precisa do banco local), favoritos, histórico.
+  - 11/11/2026 — teste do usuário com a assinatura real: **todos os controles funcionam, inclusive
+    "Próximo episódio"**, mas todo filme/episódio mostrava "Não foi possível abrir o canal." com o vídeo
+    tocando. **Causa comprovada e corrigida** — ver `docs/testes/2026-11-11-falso-erro-ao-abrir-filme.md`
+    (falha detectada por um aviso inicial do mpv; também corrigido um "tocando" falso que desligava o vigia
+    de abertura lenta). Ferramenta nova: `apps/flutter_app/tool/diag_engine_main.dart`. 120 testes no núcleo.
+    **Confirmado pelo usuário em 11/11/2026: a mensagem sumiu nos filmes e episódios.**
+
 ## Pendências do usuário
 - Descobrir modelo e versão webOS da TV LG (Configurações → Suporte → Informações da TV).
 - ~~Colocar canais reais~~ ✅ (gerado pelo `teste_real.ps1`).

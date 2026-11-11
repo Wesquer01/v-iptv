@@ -65,6 +65,7 @@ class ReconnectPolicy {
       Duration(seconds: 15),
     ],
     this.stallTimeout = const Duration(seconds: 15),
+    this.vodStallTimeout = const Duration(seconds: 45),
     this.openTimeout = const Duration(seconds: 25),
     this.healthyAfter = const Duration(seconds: 30),
   });
@@ -72,8 +73,11 @@ class ReconnectPolicy {
   /// Espera antes de cada tentativa; o tamanho da lista é o número máximo de tentativas.
   final List<Duration> delays;
 
-  /// Tempo máximo "carregando" no meio da reprodução antes de reconectar.
+  /// Tempo máximo "carregando" no meio da reprodução antes de reconectar (ao vivo).
   final Duration stallTimeout;
+
+  /// Idem para filmes/episódios: mais paciência (avançar o filme em servidor lento demora).
+  final Duration vodStallTimeout;
 
   /// Tempo máximo para abrir (sem imagem) antes de considerar falha.
   final Duration openTimeout;
@@ -93,7 +97,18 @@ class PlaybackController {
     this.maxVariantHeight = 1080,
   }) : _delay = delay ?? Future<void>.delayed {
     _sub = engine.status.listen(_onEngine);
+    _progressSub = engine.progress.listen((p) {
+      if (p.position > Duration.zero) _lastPosition = p.position;
+    });
   }
+
+  late final StreamSubscription<PlaybackProgress> _progressSub;
+
+  /// Última posição conhecida do item atual (para "tentar de novo" continuar de onde parou).
+  Duration _lastPosition = Duration.zero;
+
+  /// Posição para pular assim que o item começar a tocar (retomada).
+  Duration? _seekOnPlay;
 
   final PlayerEngine engine;
   final HttpPort http;
@@ -122,17 +137,22 @@ class PlaybackController {
   PlaybackState get state => _state;
 
   /// Toca um item (troca de canal = chamar de novo com outro item).
-  Future<void> play(PlayableItem item) async {
+  /// [startAt]: para filmes/episódios, posição onde começar.
+  Future<void> play(PlayableItem item, {Duration? startAt}) async {
     final gen = ++_gen;
     _attempt = 0;
     _waitingReconnect = false;
+    _lastPosition = Duration.zero;
+    _seekOnPlay = (startAt != null && startAt > Duration.zero && !item.isLive) ? startAt : null;
     await _start(item, gen, reconnect: false);
   }
 
-  /// Botão "Tentar de novo" depois de falhar.
+  /// Botão "Tentar de novo" depois de falhar. Em filmes/episódios, continua de onde parou.
   Future<void> retry() async {
     final item = _state.item;
-    if (item != null) await play(item);
+    if (item == null) return;
+    final resumeAt = item.isLive ? null : _lastPosition;
+    await play(item, startAt: resumeAt);
   }
 
   Future<void> stop() async {
@@ -144,6 +164,7 @@ class PlaybackController {
 
   Future<void> dispose() async {
     ++_gen;
+    await _progressSub.cancel();
     await _sub.cancel();
     await _states.close();
   }
@@ -185,7 +206,17 @@ class PlaybackController {
 
   void _onEngine(EngineStatus s) {
     final item = _state.item;
-    if (item == null || _state.phase == PlaybackPhase.idle || _state.phase == PlaybackPhase.failed) return;
+    if (item == null || _state.phase == PlaybackPhase.idle) return;
+    if (_state.phase == PlaybackPhase.failed) {
+      // Proteção extra: se o vídeo começou a tocar mesmo depois de declarado "falhou"
+      // (ex.: servidor lento demais, ou sinal de falha falso do motor — caso real de 11/11/2026),
+      // a mensagem de erro não pode ficar na tela com o vídeo rodando atrás.
+      if (s.state == EngineState.playing) {
+        _sawPlaying = true;
+        _emit(PlaybackState(phase: PlaybackPhase.playing, item: item));
+      }
+      return;
+    }
     if (_waitingReconnect) return;
     final gen = _gen;
     switch (s.state) {
@@ -193,6 +224,11 @@ class PlaybackController {
         _sawPlaying = true;
         _emit(PlaybackState(phase: PlaybackPhase.playing, item: item));
         _watchHealthy(gen);
+        final seekTo = _seekOnPlay;
+        if (seekTo != null) {
+          _seekOnPlay = null;
+          unawaited(engine.seek(seekTo));
+        }
       case EngineState.buffering:
         if (_sawPlaying) {
           _emit(PlaybackState(phase: PlaybackPhase.buffering, item: item));
@@ -224,7 +260,8 @@ class PlaybackController {
   }
 
   void _watchStall(int gen) {
-    _delay(policy.stallTimeout).then((_) {
+    final live = _state.item?.isLive ?? true;
+    _delay(live ? policy.stallTimeout : policy.vodStallTimeout).then((_) {
       if (gen == _gen && _state.phase == PlaybackPhase.buffering) {
         _fail(_state.item!, gen, 'A transmissão travou.');
       }
