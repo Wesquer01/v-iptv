@@ -12,7 +12,7 @@ import 'package:drift/native.dart';
 import 'package:iptv_core/iptv_core.dart';
 
 /// Um arquivo só para a assinatura inteira: biblioteca pessoal + cópia local das listas.
-class LibraryDatabase extends GeneratedDatabase implements LibraryStore, CatalogCacheStore {
+class LibraryDatabase extends GeneratedDatabase implements LibraryStore, CatalogCacheStore, SettingsStore {
   LibraryDatabase._(super.executor);
 
   /// Banco em arquivo (cria a pasta se preciso).
@@ -102,6 +102,10 @@ class LibraryDatabase extends GeneratedDatabase implements LibraryStore, Catalog
         PRIMARY KEY (source_id, stream_id)
       )''',
       'CREATE INDEX live_streams_order ON live_streams (source_id, position)',
+    ],
+    // v3 — 12/11/2026: configurações do app.
+    [
+      'CREATE TABLE settings (key TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL)',
     ],
   ];
 
@@ -242,6 +246,21 @@ class LibraryDatabase extends GeneratedDatabase implements LibraryStore, Catalog
         await customStatement('DELETE FROM favorites WHERE source_id = ?', [sourceId]);
         await customStatement('DELETE FROM watch WHERE source_id = ?', [sourceId]);
         await _deleteCatalog(sourceId);
+      });
+
+  // ---------- SettingsStore ----------
+
+  @override
+  Future<Map<String, String>> readSettings() async {
+    final rows = await customSelect('SELECT key, value FROM settings').get();
+    return {for (final r in rows) r.read<String>('key'): r.read<String>('value')};
+  }
+
+  @override
+  Future<void> writeSettings(Map<String, String> values) => transaction(() async {
+        for (final e in values.entries) {
+          await customStatement('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', [e.key, e.value]);
+        }
       });
 
   // ---------- CatalogCacheStore (cópia local das listas) ----------

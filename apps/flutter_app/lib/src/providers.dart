@@ -1,5 +1,7 @@
 // "Fiação" do app: quem fornece rede, cofre, repositório de fontes.
 // Nos testes, estes provedores são trocados por versões falsas (sem internet, cofre em memória).
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iptv_core/iptv_core.dart';
 
@@ -10,8 +12,10 @@ import 'platform/library_store.dart';
 import 'platform/mpv_engine.dart';
 import 'platform/secure_store_adapter.dart';
 
-/// Cria um motor de reprodução novo (um por tela de player).
-final playerEngineFactoryProvider = Provider<AppPlayerEngine Function()>((ref) => MpvEngine.new);
+/// Cria um motor de reprodução novo (um por tela de player), com a decodificação escolhida
+/// nas configurações (vale a partir do próximo vídeo aberto).
+final playerEngineFactoryProvider = Provider<AppPlayerEngine Function()>(
+    (ref) => () => MpvEngine(videoDecoding: ref.read(settingsProvider).videoDecoding));
 
 /// Registro local de eventos de reprodução (nulo nos testes automáticos).
 final playbackEventLogProvider = Provider<PlaybackEventLog?>((ref) => PlaybackEventLog.openDefault());
@@ -63,6 +67,31 @@ final libraryProvider = Provider<Library>((ref) {
   ref.onDispose(lib.close);
   return lib;
 });
+
+/// Configurações do app. Começa com o padrão e, em seguida, carrega as salvas
+/// (muito antes de alguém conseguir abrir um vídeo).
+class SettingsNotifier extends Notifier<AppSettings> {
+  @override
+  AppSettings build() {
+    unawaited(_load());
+    return const AppSettings();
+  }
+
+  Future<void> _load() async {
+    try {
+      state = AppSettings.fromMap(await ref.read(localStoresProvider).settings.readSettings());
+    } catch (_) {
+      // Sem banco: fica no padrão.
+    }
+  }
+
+  Future<void> update(AppSettings s) async {
+    state = s;
+    await ref.read(localStoresProvider).settings.writeSettings(s.toMap());
+  }
+}
+
+final settingsProvider = NotifierProvider<SettingsNotifier, AppSettings>(SettingsNotifier.new);
 
 /// Cópia local das listas (abrir o app na hora).
 final catalogCacheProvider = Provider<CatalogCacheStore>((ref) => ref.watch(localStoresProvider).catalog);

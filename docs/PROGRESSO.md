@@ -182,6 +182,27 @@
   - 12/11/2026 — **testado pelo usuário com a assinatura real: funcionou** (2ª abertura mostra a lista na hora
     e atualiza por trás; favoritos e "continuar assistindo" mantidos após a migração para o banco v2).
 
+- 12/11/2026 — **Fase 4 (otimização), parte 1: buffer e decodificação** — ver
+  `docs/testes/2026-11-12-ajuste-buffer-e-decodificacao.md` (ferramenta `tool/diag_tuning_main.dart`, vídeos públicos):
+  - Buffer do mpv de 32+32 MB para **16 MB à frente + 4 MB para trás** (aplicado): −46 MB de memória, mesma CPU.
+  - **Achado:** nesta máquina a decodificação pela placa (d3d11va-copy) economiza CPU mas mostra menos quadros
+    (1080p30: ~18 de 30/s pela placa, ~26 de 30/s pelo processador, que também usa ~110 MB a menos).
+    O modo sem cópia não funciona neste driver. Depende do computador → o usuário escolheu ter uma
+    **opção nas configurações** (feita, abaixo).
+  - **Tela de Configurações** (engrenagem na tela inicial): "Decodificação de vídeo: Placa de vídeo
+    (recomendado) / Processador", com o padrão na placa. Vale a partir do próximo vídeo aberto. Guardada no
+    banco (v3: tabela `settings`; um valor desconhecido volta para o padrão). Modelo `AppSettings` no núcleo
+    (3 testes); banco 30 testes (v1→v3); app 2 testes novos.
+  - 12/11/2026 — **teste do usuário com canal real: "Processador" ficou mais fluido** neste PC (confirma a medição).
+  - **Bug achado pelo usuário e corrigido:** o ícone da engrenagem aparecia em branco. Causa comprovada: a
+    fonte de ícones do app compilado era de uma compilação anterior (10:31, antes da engrenagem existir) —
+    o Flutter não a recriou ao alternar a compilação entre `tool/diag_*.dart` e o app na mesma pasta.
+    Correção: apagar a fonte velha e recompilar (agora 54 ícones, engrenagem incluída). Prevenção:
+    **`tools/build_app.ps1`** (apaga a fonte antes e, no fim, roda `tools/check_icons.py`, que confere se
+    todo `Icons.*` usado no código está na fonte compilada). Usar sempre esse script para gerar o app.
+    Confirmado pelo usuário em 12/11/2026: a engrenagem aparece.
+  - Desenhar a imagem em 720p não trouxe ganho.
+
 
 ## Pendências do usuário
 - Descobrir modelo e versão webOS da TV LG (Configurações → Suporte → Informações da TV).

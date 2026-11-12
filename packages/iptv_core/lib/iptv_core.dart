@@ -16,6 +16,7 @@ export 'src/m3u/m3u_parser.dart';
 export 'src/net/http_port.dart';
 export 'src/player/playback_controller.dart';
 export 'src/player/player_engine.dart';
+export 'src/settings/app_settings.dart';
 export 'src/sources/sources_repository.dart';
 export 'src/storage/secret_store.dart';
 export 'src/util/async_cache.dart';

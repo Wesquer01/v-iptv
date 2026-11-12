@@ -100,7 +100,7 @@ void main() {
     });
     tearDown(() => dir.deleteSync(recursive: true));
 
-    test('banco da versão 1 (de ontem) é atualizado sem perder favoritos', () async {
+    test('banco da versão 1 (de 11/11) é atualizado até a atual sem perder favoritos', () async {
       // Cria um banco exatamente como a versão 1 deixava.
       final v1 = raw.sqlite3.open(path);
       v1.execute('''CREATE TABLE favorites (source_id TEXT NOT NULL, kind TEXT NOT NULL, item_id TEXT NOT NULL,
@@ -122,7 +122,7 @@ void main() {
       expect((await db.loadLive('s1'))!.streams, hasLength(3));
       await db.close();
       final check = raw.sqlite3.open(path);
-      expect(check.select('PRAGMA user_version').single.values.single, 2);
+      expect(check.select('PRAGMA user_version').single.values.single, 3);
       check.close();
     });
 

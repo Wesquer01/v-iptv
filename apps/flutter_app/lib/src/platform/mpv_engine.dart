@@ -26,20 +26,35 @@ abstract interface class AppPlayerEngine implements PlayerEngine {
 }
 
 class MpvEngine implements AppPlayerEngine {
+  static const bufferAheadBytes = 16 * 1024 * 1024;
+  static const bufferBehindBytes = 4 * 1024 * 1024;
+
+  /// Valor da opção `hwdec` do mpv para a escolha das configurações.
+  static String hwdecFor(VideoDecoding d) => d == VideoDecoding.software ? 'no' : 'auto';
+
   /// [debugLog]: diagnóstico interno (eventos do motor). Nunca recebe URLs.
-  MpvEngine({this.debugLog})
+  MpvEngine({this.debugLog, this.videoDecoding = VideoDecoding.hardware})
       : _player = Player(
           configuration: const PlayerConfiguration(
-            // Buffer moderado; ajuste fino na Fase 4 (testes de longa duração).
-            bufferSize: 32 * 1024 * 1024,
+            // 16 MB à frente: ~20 s de vídeo 1080p a 6 Mbps. Medido em 12/11/2026
+            // (tool/diag_tuning_main.dart): 32+32 MB -> 373 MB de memória; 16+4 MB -> 327 MB com o
+            // mesmo uso de CPU; 8+2 MB guardava só 0-5 s (arriscado em internet instável).
+            bufferSize: bufferAheadBytes,
             logLevel: MPVLogLevel.warn,
           ),
         ) {
-    _video = VideoController(_player);
+    _video = VideoController(
+      _player,
+      // 'auto' = placa de vídeo (no PC de teste: d3d11va-copy); 'no' = processador. Medição: docs/testes/2026-11-12-*.
+      configuration: VideoControllerConfiguration(hwdec: hwdecFor(videoDecoding)),
+    );
     final native = _player.platform;
     if (native is NativePlayer) {
       // Tempo máximo sem resposta da rede antes do mpv desistir (segundos).
       unawaited(native.setProperty('network-timeout', '15'));
+      // Buffer "para trás" (voltar sem baixar de novo): o media_kit usa o mesmo tamanho do da frente
+      // (32 MB), que na TV ao vivo quase nunca é usado. 4 MB cobrem voltar alguns segundos num filme.
+      unawaited(native.setProperty('demuxer-max-back-bytes', '$bufferBehindBytes'));
       unawaited(native.observeProperty('idle-active', (v) async {
         debugLog?.call('idle-active=$v expectingMedia=$_expectingMedia startedSinceOpen=$_activeSinceOpen');
         if (v == 'no') {
@@ -108,6 +123,7 @@ class MpvEngine implements AppPlayerEngine {
 
   final Player _player;
   final void Function(String)? debugLog;
+  final VideoDecoding videoDecoding;
   late final VideoController _video;
   final _status = StreamController<EngineStatus>.broadcast();
   final _tracks = StreamController<void>.broadcast();

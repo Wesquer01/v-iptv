@@ -13,6 +13,7 @@ import '../live/channels_page.dart';
 import '../vod/movies_pages.dart';
 import '../vod/series_pages.dart';
 import '../vod/vod_widgets.dart';
+import '../settings/settings_page.dart';
 import '../sources/add_source_page.dart';
 
 class HomePage extends ConsumerStatefulWidget {
@@ -226,6 +227,13 @@ class _HomePageState extends ConsumerState<HomePage> {
                 Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AddSourcePage())),
           ),
           IconButton(tooltip: 'Remover assinatura', icon: const Icon(Icons.delete_outline), onPressed: _remove),
+          IconButton(
+            key: const Key('btn-settings'),
+            tooltip: 'Configurações',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () =>
+                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsPage())),
+          ),
           const SizedBox(width: 8),
         ],
       ),

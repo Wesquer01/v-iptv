@@ -25,6 +25,7 @@ class _Bootstrap extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sources = ref.watch(sourcesProvider);
+    ref.watch(settingsProvider); // carrega as configurações salvas já na abertura
     final selectedId = ref.watch(selectedSourceProvider);
     return sources.when(
       loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
