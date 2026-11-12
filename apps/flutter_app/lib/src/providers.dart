@@ -55,11 +55,19 @@ final selectedSourceProvider = NotifierProvider<SelectedSource, String?>(Selecte
 
 // ---------- Biblioteca pessoal (favoritos, histórico, continuar assistindo) ----------
 
+/// Banco local (um arquivo): biblioteca pessoal + cópia local das listas.
+final localStoresProvider = Provider<LocalStores>((ref) => openDefaultLocalStores());
+
 final libraryProvider = Provider<Library>((ref) {
-  final lib = Library(openDefaultLibraryStore());
+  final lib = Library(ref.watch(localStoresProvider).library);
   ref.onDispose(lib.close);
   return lib;
 });
+
+/// Cópia local das listas (abrir o app na hora).
+final catalogCacheProvider = Provider<CatalogCacheStore>((ref) => ref.watch(localStoresProvider).catalog);
+
+final liveCatalogLoaderProvider = Provider<LiveCatalogLoader>((ref) => LiveCatalogLoader(ref.watch(catalogCacheProvider)));
 
 /// Muda a cada gravação na biblioteca: quem mostra favoritos/histórico observa isto e se atualiza.
 final libraryRevisionProvider = StreamProvider<int>((ref) async* {

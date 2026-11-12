@@ -58,3 +58,10 @@ String formatDate(DateTime d) {
   String two(int v) => v.toString().padLeft(2, '0');
   return '${two(l.day)}/${two(l.month)}/${l.year}';
 }
+
+/// dd/MM às HH:mm no horário local (ex.: "12/11 às 14:05").
+String formatDateTime(DateTime d) {
+  final l = d.toLocal();
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${two(l.day)}/${two(l.month)} às ${two(l.hour)}:${two(l.minute)}';
+}

@@ -31,3 +31,19 @@ Esta etapa precisa guardar favoritos, histórico e a posição de filmes e epis�
 - O mesmo conjunto de testes roda sobre a versão em memória e sobre o SQLite, e as duas se comportam igual.
 - Ainda fora desta etapa: a cópia local das listas de canais para abrir o app na hora. Vai entrar como novas
   tabelas, num passo de migração v2.
+
+## Complemento (12/11/2026): cópia local da lista de TV ao vivo (banco v2)
+- **Na abertura,** o app mostra na hora a lista salva e busca a atual no servidor por trás. Quando ela chega,
+  troca a da tela e é salva no lugar da antiga. Sem internet ou com o servidor fora, continua com a salva e
+  mostra um aviso com a data dela. Sem lista salva e sem servidor, mostra o erro de antes.
+- **Regra no núcleo:** `LiveCatalogLoader` e a porta `CatalogCacheStore`. Defeito na cópia local nunca
+  impede abrir pela rede.
+- **No banco (v2):** as tabelas `catalog_meta`, `live_categories` e `live_streams`, com uma linha por canal e
+  na ordem do servidor (pronto para pesquisa e paginação no futuro). Tudo é gravado num lote só.
+- **Medido:** 100.000 canais levam 2,9 s para gravar e 1,9 s para ler, num arquivo de 11 MB. Isso roda em
+  outra thread, sem travar a tela.
+- **Privacidade:** a situação da conta é gravada só com os campos normalizados (status, vencimento, conexões,
+  formatos, fuso), sem a resposta bruta do login, que contém usuário e senha. Um teste procura essas palavras
+  dentro do arquivo do banco.
+- **Banco v1 → v2:** testado com um banco criado como a versão 1 deixava; os favoritos foram mantidos.
+- **Ainda não:** listas de filmes e séries. Elas continuam sob demanda, com cache só em memória (decisão 0002).

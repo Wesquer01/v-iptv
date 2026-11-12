@@ -1,5 +1,7 @@
-// Tela inicial de uma assinatura: estado da conta + categorias de TV ao vivo com contagem de canais.
-// (A navegação completa de TV ao vivo / filmes / séries vem nas próximas etapas.)
+// Tela inicial de uma assinatura: TV ao vivo / Filmes / Séries.
+// Abre com a lista salva no computador (se houver) e atualiza pelo servidor por trás.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iptv_core/iptv_core.dart';
@@ -23,8 +25,10 @@ class HomePage extends ConsumerStatefulWidget {
   ConsumerState<HomePage> createState() => _HomePageState();
 }
 
-class _LiveOverview {
-  _LiveOverview(this.client, this.account, this.categories, this.byCategory, this.byId)
+/// Objetos ligados à assinatura aberta (um por abertura): cliente e caches de EPG e filmes/séries.
+/// Continuam os mesmos quando a lista salva é trocada pela atual (os caches não se perdem).
+class _Session {
+  _Session(this.client)
       : epg = NowNextService(client.shortEpg),
         catalog = VodCatalog(client);
   final XtreamClient client;
@@ -34,13 +38,42 @@ class _LiveOverview {
 
   /// Filmes e séries sob demanda, com cache (decisão 0002).
   final VodCatalog catalog;
+}
+
+class _LiveOverview {
+  _LiveOverview(this.session, LiveCatalogSnapshot snap)
+      : account = snap.account,
+        categories = snap.categories,
+        fetchedAt = snap.fetchedAt,
+        byId = {for (final s in snap.streams) s.streamId: s},
+        byCategory = _group(snap.streams);
+
+  final _Session session;
+  XtreamClient get client => session.client;
+  NowNextService get epg => session.epg;
+  VodCatalog get catalog => session.catalog;
   final XtreamAccount account;
   final List<XtreamCategory> categories;
+  final DateTime fetchedAt;
   final Map<String, List<XtreamLiveStream>> byCategory;
 
   /// Canal pelo id (favoritos e histórico guardam só o id).
   final Map<String, XtreamLiveStream> byId;
   int get totalChannels => byId.length;
+
+  static Map<String, List<XtreamLiveStream>> _group(List<XtreamLiveStream> live) {
+    final byCat = <String, List<XtreamLiveStream>>{};
+    for (final s in live) {
+      final ids = s.categoryIds.isNotEmpty ? s.categoryIds : [?s.categoryId];
+      for (final id in ids.toSet()) {
+        (byCat[id] ??= []).add(s);
+      }
+    }
+    for (final l in byCat.values) {
+      l.sort((a, b) => (a.number ?? 1 << 30).compareTo(b.number ?? 1 << 30));
+    }
+    return byCat;
+  }
 
   /// Os canais desses ids que ainda existem na lista, na mesma ordem.
   List<XtreamLiveStream> channelsFor(Iterable<String> ids) => [
@@ -54,7 +87,14 @@ class _LiveOverview {
 }
 
 class _HomePageState extends ConsumerState<HomePage> {
-  late Future<_LiveOverview> _future;
+  StreamSubscription<LiveCatalogUpdate>? _sub;
+  _Session? _session;
+  String? _sessionSource;
+  _LiveOverview? _data;
+  Object? _error; // erro sem lista nenhuma para mostrar
+  bool _fromCache = false;
+  bool _refreshing = false;
+  Object? _refreshError; // a atualização falhou, mas há a lista salva
 
   /// 0 = TV ao vivo, 1 = Filmes, 2 = Séries.
   int _section = 0;
@@ -62,38 +102,71 @@ class _HomePageState extends ConsumerState<HomePage> {
   @override
   void initState() {
     super.initState();
-    _future = _load();
+    _start();
   }
 
   @override
   void didUpdateWidget(covariant HomePage old) {
     super.didUpdateWidget(old);
-    if (old.source.id != widget.source.id) _reload();
+    if (old.source.id != widget.source.id) _reload(forget: true);
   }
 
-  void _reload() => setState(() => _future = _load());
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
 
-  Future<_LiveOverview> _load() async {
+  /// [forget]: trocou de assinatura -> não mostrar a lista da anterior enquanto carrega.
+  void _reload({bool forget = false}) {
+    setState(() {
+      if (forget) _data = null;
+      _error = null;
+      _refreshError = null;
+    });
+    _start();
+  }
+
+  Future<void> _start() async {
+    await _sub?.cancel();
+    final sourceId = widget.source.id;
     final creds = await ref.read(sourcesRepositoryProvider).credentialsFor(widget.source);
+    if (!mounted || widget.source.id != sourceId) return;
     if (creds == null) {
-      throw const XtreamException(XtreamErrorKind.authFailed,
-          'A senha desta assinatura não foi encontrada no cofre. Remova e adicione de novo.');
+      setState(() => _error = const XtreamException(XtreamErrorKind.authFailed,
+          'A senha desta assinatura não foi encontrada no cofre. Remova e adicione de novo.'));
+      return;
     }
-    final client = ref.read(xtreamClientFactoryProvider)(creds);
-    final account = await client.login();
-    final cats = await client.liveCategories();
-    final live = await client.liveStreams();
-    final byCat = <String, List<XtreamLiveStream>>{};
-    for (final s in live) {
-      final ids = s.categoryIds.isNotEmpty ? s.categoryIds : [?s.categoryId];
-      for (final id in ids.toSet()) {
-        (byCat[id] ??= []).add(s);
-      }
-    }
-    for (final l in byCat.values) {
-      l.sort((a, b) => (a.number ?? 1 << 30).compareTo(b.number ?? 1 << 30));
-    }
-    return _LiveOverview(client, account, cats, byCat, {for (final s in live) s.streamId: s});
+    // Atualizar mantém a sessão (e os caches de EPG/filmes) da mesma assinatura.
+    final session = (_session != null && _sessionSource == sourceId)
+        ? _session!
+        : _Session(ref.read(xtreamClientFactoryProvider)(creds));
+    _session = session;
+    _sessionSource = sourceId;
+    setState(() => _refreshing = true);
+    _sub = ref.read(liveCatalogLoaderProvider).load(sourceId, session.client).listen(
+      (u) {
+        if (!mounted) return;
+        setState(() {
+          _data = _LiveOverview(session, u.snapshot);
+          _fromCache = u.fromCache;
+          _refreshing = u.refreshing;
+          _refreshError = u.refreshError;
+          _error = null;
+        });
+      },
+      onError: (Object e) {
+        if (!mounted) return;
+        setState(() {
+          _refreshing = false;
+          if (_data == null) {
+            _error = e;
+          } else {
+            _refreshError = e; // "Atualizar" falhou: continua com a lista da tela
+          }
+        });
+      },
+    );
   }
 
   Future<void> _remove() async {
@@ -101,8 +174,8 @@ class _HomePageState extends ConsumerState<HomePage> {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Remover assinatura?'),
-        content: Text('"${widget.source.name}", a senha salva, os favoritos e o histórico dela serão '
-            'apagados deste computador.'),
+        content: Text('"${widget.source.name}", a senha salva, os favoritos, o histórico e a lista salva '
+            'dela serão apagados deste computador.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Remover')),
@@ -112,6 +185,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     if (ok != true) return;
     await ref.read(sourcesRepositoryProvider).remove(widget.source.id);
     await ref.read(libraryProvider).removeSource(widget.source.id); // favoritos e histórico dela
+    await ref.read(catalogCacheProvider).removeCatalog(widget.source.id); // lista salva dela
     ref.read(selectedSourceProvider.notifier).select(null);
     ref.invalidate(sourcesProvider);
   }
@@ -155,10 +229,10 @@ class _HomePageState extends ConsumerState<HomePage> {
           const SizedBox(width: 8),
         ],
       ),
-      body: FutureBuilder<_LiveOverview>(
-        future: _future,
-        builder: (context, snap) {
-          if (snap.connectionState != ConnectionState.done) {
+      body: Builder(
+        builder: (context) {
+          final data = _data;
+          if (data == null && _error == null) {
             return const Center(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 CircularProgressIndicator(),
@@ -167,8 +241,8 @@ class _HomePageState extends ConsumerState<HomePage> {
               ]),
             );
           }
-          if (snap.hasError) {
-            final e = snap.error;
+          if (data == null) {
+            final e = _error;
             final msg = e is XtreamException ? e.message : 'Não foi possível carregar. Tente novamente.';
             return Center(
               child: Padding(
@@ -183,7 +257,58 @@ class _HomePageState extends ConsumerState<HomePage> {
               ),
             );
           }
-          final data = snap.data!;
+          return Column(children: [
+            if (_refreshError != null || (_fromCache && _refreshing)) _statusBanner(data),
+            Expanded(child: _content(context, data)),
+          ]);
+        },
+      ),
+    );
+  }
+
+  /// Aviso fino no topo: atualizando a lista salva, ou a atualização falhou.
+  Widget _statusBanner(_LiveOverview data) {
+    final e = _refreshError;
+    final when = formatDateTime(data.fetchedAt.toLocal());
+    if (e == null) {
+      return Container(
+        key: const Key('banner-refreshing'),
+        width: double.infinity,
+        color: AppColors.surfaceHigh,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        child: Row(children: [
+          const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text('Atualizando a lista (mostrando a salva de $when)…',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+          ),
+        ]),
+      );
+    }
+    final why = e is XtreamException ? e.message : 'Não foi possível falar com o servidor.';
+    return Container(
+      key: const Key('banner-offline'),
+      width: double.infinity,
+      color: AppColors.warning.withValues(alpha: 0.12),
+      padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+      child: Row(children: [
+        const Icon(Icons.cloud_off_outlined, size: 18, color: AppColors.warning),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            _fromCache ? '$why Mostrando a lista salva de $when.' : '$why A lista na tela pode estar desatualizada.',
+            style: const TextStyle(fontSize: 13),
+          ),
+        ),
+        TextButton(onPressed: _reload, child: const Text('Tentar de novo')),
+      ]),
+    );
+  }
+
+  Widget _content(BuildContext context, _LiveOverview data) {
           return Row(children: [
             NavigationRail(
               key: const Key('main-nav'),
@@ -220,9 +345,6 @@ class _HomePageState extends ConsumerState<HomePage> {
               },
             ),
           ]);
-        },
-      ),
-    );
   }
 }
 

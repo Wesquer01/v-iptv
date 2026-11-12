@@ -6,6 +6,7 @@
 ///  - Os testes rodam no Windows (VM) e em JavaScript (Node.js).
 library;
 
+export 'src/catalog/live_catalog.dart';
 export 'src/epg/now_next.dart';
 export 'src/hls/hls_master.dart';
 export 'src/library/library.dart';

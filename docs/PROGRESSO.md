@@ -169,6 +169,20 @@
   - 12/11/2026 — **testado pelo usuário com a assinatura real: funcionou** (favoritos, recentes, continuar
     assistindo em filmes e séries, dados mantidos após fechar e abrir o app).
 
+- 12/11/2026 — **Abrir na hora: cópia local da lista de TV ao vivo** (decisão 0003, complemento; banco v2):
+  - Ao abrir, a lista salva aparece imediatamente; a atual vem do servidor por trás e substitui (aviso fino
+    "Atualizando a lista…"). Sem internet: continua com a salva e avisa a data dela. Remover a assinatura
+    apaga também a lista salva.
+  - Núcleo: `LiveCatalogLoader` + porta `CatalogCacheStore` (6 testes). Banco: tabelas v2, gravação em lote,
+    migração v1→v2 testada sem perder favoritos, teste que procura usuário/senha dentro do arquivo (7 testes).
+    **Medido:** 100.000 canais = gravar 2,9 s · ler 1,9 s · 11 MB (em outra thread).
+  - App: 4 testes novos (1ª vez salva; com lista salva aparece antes do servidor responder; sem internet;
+    sem internet e sem lista). **Achado nos testes:** o aviso "Atualizando…" passava da borda em janela
+    estreita — corrigido.
+  - 12/11/2026 — **testado pelo usuário com a assinatura real: funcionou** (2ª abertura mostra a lista na hora
+    e atualiza por trás; favoritos e "continuar assistindo" mantidos após a migração para o banco v2).
+
+
 ## Pendências do usuário
 - Descobrir modelo e versão webOS da TV LG (Configurações → Suporte → Informações da TV).
 - ~~Colocar canais reais~~ ✅ (gerado pelo `teste_real.ps1`).
