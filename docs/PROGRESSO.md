@@ -129,10 +129,50 @@
     de abertura lenta). Ferramenta nova: `apps/flutter_app/tool/diag_engine_main.dart`. 120 testes no núcleo.
     **Confirmado pelo usuário em 11/11/2026: a mensagem sumiu nos filmes e episódios.**
 
+- 11/11/2026 — Preparação do **teste longo (estabilidade)** antes do vencimento da assinatura:
+  - App: registro local de eventos de reprodução (`%LOCALAPPDATA%\PlayerIPTV\logs\playback.log`):
+    horário, ao vivo/filme, estado, tentativa e id — **sem URLs/credenciais**; limitado a ~1 MB; desligado
+    nos testes automáticos.
+  - `tools/monitor_app.ps1`: espera o app abrir, mede memória (working set e privada), CPU, handles e threads
+    a cada minuto, detecta app fechado/caído, e resume: início/fim/máximo, **tendência em MB/hora** (total e
+    após 10 min de aquecimento), CPU média e quedas/reconexões do registro de eventos. Saída em `private/`
+    (ignorado pelo Git). Resumo validado com dados sintéticos (tendência de +60 MB/h calculada corretamente).
+  - Achado: **Windows PowerShell 5.1 lê .ps1 sem BOM como ANSI**; o "—" em UTF-8 vira um caractere de aspas e
+    quebra o script (e acentos aparecem errados). Todos os .ps1 do projeto regravados em UTF-8 com BOM.
+  - **Resultado (1 h, rodado pelo usuário):** app não caiu, 1 reconexão real recuperada sozinha (3 tentativas),
+    CPU média 22 % da máquina (2 núcleos). Memória em platôs (≈340 MB, depois ≈364 MB após a reconexão):
+    sem subida contínua, mas há um degrau de ~23 MB a confirmar com teste de reconexões repetidas.
+    Ver `docs/testes/2026-11-11-teste-longo-estabilidade.md`.
+  - **40 reconexões seguidas (diagnóstico com vídeo público, `tool/diag_reconnect_main.dart`): sem vazamento**
+    (+3 MB da 1ª à 40ª; ao parar, devolve ~150 MB). O degrau era o buffer reenchendo. Ajuste do buffer → Fase 4.
+
+- 11/11/2026 — **Biblioteca pessoal: favoritos, histórico, continuar assistindo** (decisão 0003):
+  - Núcleo (`iptv_core/lib/src/library/`): modelos, porta `LibraryStore` (+ versão em memória), regras
+    `WatchPolicy` (terminado = faltam < 90 s ou passou de 95 %; retomar = posição − 5 s; < 30 s começa do início),
+    `Library` (favoritar, continuar assistindo com só o último episódio de cada série) e `WatchRecorder`
+    (grava ao abrir, a cada 15 s, ao pausar e ao sair; troca de item sem misturar posições; erro de gravação
+    nunca para o vídeo). 17 testes novos (VM e JavaScript).
+  - Novo pacote `packages/iptv_data`: SQLite via drift, SQL à mão, migrações numeradas, WAL. Mesmo conjunto de
+    testes roda na versão em memória e no SQLite (22 testes), incluindo reabrir o arquivo (= reiniciar o app).
+    **Achado:** sem WAL, 1000 gravações levaram > 30 s; com WAL, 2,5 s.
+  - Banco no Windows: `%LOCALAPPDATA%\PlayerIPTV\data\biblioteca.sqlite`. Guarda só ids, nomes, capas e
+    posições — **nunca URLs** (contêm usuário/senha).
+  - App: estrela nos canais, filmes e séries; "Canais favoritos" e "Vistos recentemente" na TV ao vivo;
+    "Continuar assistindo" e "Favoritos" no topo de Filmes e Séries; filme com "Continuar de 19:55" / "Do início";
+    série com "Continuar T1 E1" ou "Próximo: T1 E2" e marca de progresso/assistido em cada episódio.
+    Remover a assinatura apaga os favoritos e o histórico dela.
+  - **Bug encontrado pelo teste novo e corrigido:** o botão "Continuar" (série) e "Continuar de" (filme) era
+    criado na tela de baixo enquanto o player gravava a posição e, com foco automático, **roubava o teclado do
+    player** (Esc, espaço e setas paravam de funcionar). Agora o foco automático só vale com a tela na frente.
+  - 21 testes do app (3 novos fluxos: canais favoritos/recentes, filme retomado, série continuar/próximo).
+  - **Ainda não:** cópia local das listas para abrir na hora (próximo passo, migração v2 do banco).
+  - 12/11/2026 — **testado pelo usuário com a assinatura real: funcionou** (favoritos, recentes, continuar
+    assistindo em filmes e séries, dados mantidos após fechar e abrir o app).
+
 ## Pendências do usuário
 - Descobrir modelo e versão webOS da TV LG (Configurações → Suporte → Informações da TV).
 - ~~Colocar canais reais~~ ✅ (gerado pelo `teste_real.ps1`).
-- Rodar o teste longo de 1 h (soak) e verificar se o canal português tem som no modo interativo.
+- ~~Rodar o teste longo de 1 h (soak)~~ ✅ 11/11/2026. (Som do 24 Kitchen: problema do servidor.)
 
 ## Próximo (Fase 2)
 1. ~~Cliente da API Xtream no núcleo~~ ✅ (falta validar contra o servidor real)

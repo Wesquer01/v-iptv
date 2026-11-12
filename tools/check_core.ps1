@@ -1,4 +1,4 @@
-# Verificação do núcleo (iptv_core). Rodar antes de considerar qualquer mudança no núcleo pronta.
+﻿# Verificação do núcleo (iptv_core). Rodar antes de considerar qualquer mudança no núcleo pronta.
 #   powershell -ExecutionPolicy Bypass -File tools\check_core.ps1
 # Passos:
 #   1. Regra de portabilidade: lib/ não pode importar dart:io, dart:ffi, dart:isolate, dart:html nem Flutter.

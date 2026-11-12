@@ -8,6 +8,9 @@ library;
 
 export 'src/epg/now_next.dart';
 export 'src/hls/hls_master.dart';
+export 'src/library/library.dart';
+export 'src/library/library_models.dart';
+export 'src/library/library_store.dart';
 export 'src/m3u/m3u_parser.dart';
 export 'src/net/http_port.dart';
 export 'src/player/playback_controller.dart';

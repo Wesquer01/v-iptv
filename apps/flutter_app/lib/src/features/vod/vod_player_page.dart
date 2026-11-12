@@ -15,19 +15,25 @@ import '../../theme.dart';
 import '../player/player_widgets.dart';
 
 class VodPlayItem {
-  const VodPlayItem({required this.title, required this.item, this.subtitle});
+  const VodPlayItem({required this.title, required this.item, this.subtitle, this.watch});
 
   final String title;
   final String? subtitle;
   final PlayableItem item;
+
+  /// Dados para o histórico / "continuar assistindo" (sem URL). Nulo = não registra.
+  final WatchEntry? watch;
 }
 
 class VodPlayerPage extends ConsumerStatefulWidget {
-  const VodPlayerPage({super.key, required this.items, required this.initialIndex});
+  const VodPlayerPage({super.key, required this.items, required this.initialIndex, this.startAt});
 
   /// Um filme, ou os episódios de uma temporada (para "próximo episódio").
   final List<VodPlayItem> items;
   final int initialIndex;
+
+  /// Posição inicial do primeiro item (retomar de onde parou).
+  final Duration? startAt;
 
   @override
   ConsumerState<VodPlayerPage> createState() => _VodPlayerPageState();
@@ -38,6 +44,8 @@ class _VodPlayerPageState extends ConsumerState<VodPlayerPage> {
   late final PlaybackController _ctl;
   late final FullscreenPort _fs;
   late int _index;
+  late final WatchRecorder _rec;
+  bool _firstPlay = true;
   PlaybackState _state = PlaybackState.idle;
   PlaybackProgress _progress = PlaybackProgress.zero;
   final _subs = <StreamSubscription<Object?>>[];
@@ -59,10 +67,20 @@ class _VodPlayerPageState extends ConsumerState<VodPlayerPage> {
     _fs = ref.read(fullscreenProvider);
     _engine = ref.read(playerEngineFactoryProvider)();
     _ctl = PlaybackController(engine: _engine, http: ref.read(httpPortProvider), delay: ref.read(playbackDelayProvider));
+    _rec = ref.read(libraryProvider).recorder();
+    final eventLog = ref.read(playbackEventLogProvider);
     _subs.add(_ctl.states.listen((s) {
+      eventLog?.record(s);
+      // Chegou ao fim: conta como assistido (sai de "continuar assistindo").
+      if (s.phase == PlaybackPhase.ended && _progress.duration > Duration.zero) {
+        _rec.onProgress(_progress.duration, _progress.duration);
+        unawaited(_rec.flush());
+      }
       if (mounted) setState(() => _state = s);
     }));
     _subs.add(_engine.progress.listen((p) {
+      _rec.onProgress(p.position, p.duration);
+      if (p.paused && !_progress.paused) unawaited(_rec.flush()); // pausou: grava já
       if (mounted) setState(() => _progress = p);
     }));
     _subs.add(_engine.tracksChanged.listen((_) {
@@ -77,7 +95,11 @@ class _VodPlayerPageState extends ConsumerState<VodPlayerPage> {
 
   void _playCurrent() {
     _progress = PlaybackProgress.zero;
-    unawaited(_ctl.play(_current.item));
+    final at = _firstPlay ? widget.startAt : null;
+    _firstPlay = false;
+    final w = _current.watch;
+    if (w != null) unawaited(_rec.start(w.copyWith(position: at ?? Duration.zero, finished: false)));
+    unawaited(_ctl.play(_current.item, startAt: at));
   }
 
   void _next() {
@@ -184,6 +206,7 @@ class _VodPlayerPageState extends ConsumerState<VodPlayerPage> {
       s.cancel();
     }
     _focus.dispose();
+    unawaited(_rec.stop());
     unawaited(_ctl.dispose());
     unawaited(_engine.dispose());
     super.dispose();

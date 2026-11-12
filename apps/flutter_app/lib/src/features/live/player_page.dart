@@ -18,6 +18,7 @@ import '../../theme.dart';
 class PlayerPage extends ConsumerStatefulWidget {
   const PlayerPage({
     super.key,
+    this.sourceId,
     required this.channels,
     required this.initialIndex,
     required this.client,
@@ -25,6 +26,8 @@ class PlayerPage extends ConsumerStatefulWidget {
     required this.epg,
   });
 
+  /// Assinatura (para o histórico de canais). Nulo = não registra.
+  final String? sourceId;
   final List<XtreamLiveStream> channels;
   final int initialIndex;
   final XtreamClient client;
@@ -39,6 +42,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   late final AppPlayerEngine _engine;
   late final PlaybackController _ctl;
   late int _index;
+  late final WatchRecorder _rec;
   PlaybackState _state = PlaybackState.idle;
   final _subs = <StreamSubscription<Object?>>[];
 
@@ -65,7 +69,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       http: ref.read(httpPortProvider),
       delay: ref.read(playbackDelayProvider),
     );
+    _rec = ref.read(libraryProvider).recorder();
+    final eventLog = ref.read(playbackEventLogProvider);
     _subs.add(_ctl.states.listen((s) {
+      eventLog?.record(s);
       if (mounted) setState(() => _state = s);
     }));
     _subs.add(_engine.tracksChanged.listen((_) {
@@ -100,7 +107,15 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         isLive: true,
       );
 
-  void _playCurrent() => unawaited(_ctl.play(_itemFor(_channel)));
+  void _playCurrent() {
+    final c = _channel;
+    final src = widget.sourceId;
+    if (src != null) {
+      unawaited(_rec.start(WatchEntry(
+          sourceId: src, kind: WatchKind.live, itemId: c.streamId, name: c.name, imageUrl: c.icon, updatedAt: DateTime.now())));
+    }
+    unawaited(_ctl.play(_itemFor(c)));
+  }
 
   /// Troca de canal: o nome muda na hora; a abertura espera 350 ms para que
   /// apertar ↓ várias vezes seguidas não abra cada canal do caminho.
@@ -201,6 +216,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       s.cancel();
     }
     _focus.dispose();
+    unawaited(_rec.stop());
     // Liberados de forma independente: o motor (libmpv, que segura memória de vídeo)
     // nunca fica preso esperando o encerramento do controle. O controle para de ouvir o
     // motor já na primeira linha do seu dispose, então a ordem não causa eventos perdidos.

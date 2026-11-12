@@ -1,4 +1,4 @@
-# TESTE COM A SUA ASSINATURA — execute VOCÊ MESMO no PowerShell:
+﻿# TESTE COM A SUA ASSINATURA — execute VOCÊ MESMO no PowerShell:
 #   powershell -ExecutionPolicy Bypass -File C:\dev\iptv\spikes\player_spike\teste_real.ps1
 #
 # O que este script faz (tudo fica só no seu computador):

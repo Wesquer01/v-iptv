@@ -130,9 +130,18 @@ class AsyncView<T> extends StatelessWidget {
 
 /// Lista de categorias (Filmes ou Séries) com pesquisa.
 class CategoryListView extends StatefulWidget {
-  const CategoryListView({super.key, required this.load, required this.onOpen, required this.emptyText});
+  const CategoryListView({
+    super.key,
+    required this.load,
+    required this.onOpen,
+    required this.emptyText,
+    this.header = const [],
+  });
 
   final Future<List<XtreamCategory>> Function() load;
+
+  /// Itens fixos antes das categorias (continuar assistindo, favoritos). Somem durante a pesquisa.
+  final List<Widget> header;
   final void Function(XtreamCategory) onOpen;
   final String emptyText;
 
@@ -163,15 +172,22 @@ class _CategoryListViewState extends State<CategoryListView> {
             Expanded(
               child: list.isEmpty
                   ? Center(child: Text(cats.isEmpty ? widget.emptyText : 'Nenhuma categoria encontrada.'))
-                  : ListView.builder(
-                      itemCount: list.length,
-                      itemBuilder: (_, i) => ListTile(
-                        key: ValueKey('vodcat-${list[i].id}'),
-                        title: Text(list[i].name),
-                        trailing: const Icon(Icons.chevron_right, color: AppColors.textSecondary),
-                        onTap: () => widget.onOpen(list[i]),
-                      ),
-                    ),
+                  : Builder(builder: (context) {
+                      final header = q.isEmpty ? widget.header : const <Widget>[];
+                      return ListView.builder(
+                        itemCount: header.length + list.length,
+                        itemBuilder: (_, i) {
+                          if (i < header.length) return header[i];
+                          final c = list[i - header.length];
+                          return ListTile(
+                            key: ValueKey('vodcat-${c.id}'),
+                            title: Text(c.name),
+                            trailing: const Icon(Icons.chevron_right, color: AppColors.textSecondary),
+                            onTap: () => widget.onOpen(c),
+                          );
+                        },
+                      );
+                    }),
             ),
           ]);
         },

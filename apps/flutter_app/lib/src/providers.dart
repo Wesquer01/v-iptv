@@ -3,13 +3,18 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iptv_core/iptv_core.dart';
 
+import 'platform/event_log.dart';
 import 'platform/fullscreen.dart';
 import 'platform/http_adapter.dart';
+import 'platform/library_store.dart';
 import 'platform/mpv_engine.dart';
 import 'platform/secure_store_adapter.dart';
 
 /// Cria um motor de reprodução novo (um por tela de player).
 final playerEngineFactoryProvider = Provider<AppPlayerEngine Function()>((ref) => MpvEngine.new);
+
+/// Registro local de eventos de reprodução (nulo nos testes automáticos).
+final playbackEventLogProvider = Provider<PlaybackEventLog?>((ref) => PlaybackEventLog.openDefault());
 
 /// Tela cheia da janela (nos testes: versão falsa que só registra os pedidos).
 final fullscreenProvider = Provider<FullscreenPort>((ref) => const NativeFullscreen());
@@ -47,3 +52,54 @@ class SelectedSource extends Notifier<String?> {
 }
 
 final selectedSourceProvider = NotifierProvider<SelectedSource, String?>(SelectedSource.new);
+
+// ---------- Biblioteca pessoal (favoritos, histórico, continuar assistindo) ----------
+
+final libraryProvider = Provider<Library>((ref) {
+  final lib = Library(openDefaultLibraryStore());
+  ref.onDispose(lib.close);
+  return lib;
+});
+
+/// Muda a cada gravação na biblioteca: quem mostra favoritos/histórico observa isto e se atualiza.
+final libraryRevisionProvider = StreamProvider<int>((ref) async* {
+  var n = 0;
+  yield n;
+  await for (final _ in ref.watch(libraryProvider).changes) {
+    yield ++n;
+  }
+});
+
+/// Chave: (id da assinatura, tipo).
+final favoritesProvider = FutureProvider.family<List<FavoriteEntry>, (String, FavoriteKind)>((ref, k) {
+  ref.watch(libraryRevisionProvider);
+  return ref.watch(libraryProvider).store.favorites(k.$1, k.$2);
+});
+
+final favoriteIdsProvider = FutureProvider.family<Set<String>, (String, FavoriteKind)>((ref, k) async {
+  final list = await ref.watch(favoritesProvider(k).future);
+  return {for (final f in list) f.itemId};
+});
+
+/// Chave: id da assinatura.
+final continueWatchingProvider = FutureProvider.family<List<WatchEntry>, String>((ref, sourceId) {
+  ref.watch(libraryRevisionProvider);
+  return ref.watch(libraryProvider).continueWatching(sourceId);
+});
+
+final recentChannelsProvider = FutureProvider.family<List<WatchEntry>, String>((ref, sourceId) {
+  ref.watch(libraryRevisionProvider);
+  return ref.watch(libraryProvider).recentChannels(sourceId);
+});
+
+/// Chave: (id da assinatura, id da série). Episódios já começados, mais recente primeiro.
+final seriesProgressProvider = FutureProvider.family<List<WatchEntry>, (String, String)>((ref, k) {
+  ref.watch(libraryRevisionProvider);
+  return ref.watch(libraryProvider).store.episodesOf(k.$1, k.$2);
+});
+
+/// Chave: (id da assinatura, id do filme).
+final movieProgressProvider = FutureProvider.family<WatchEntry?, (String, String)>((ref, k) {
+  ref.watch(libraryRevisionProvider);
+  return ref.watch(libraryProvider).store.watchEntry(k.$1, WatchKind.movie, k.$2);
+});

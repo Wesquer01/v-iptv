@@ -11,6 +11,8 @@ dependencies:
   flutter:
     sdk: flutter
   iptv_core:
+  # Banco local (SQLite via drift): favoritos, histórico, continuar assistindo — decisão 0003
+  iptv_data:
   # Estado da interface
   flutter_riverpod: ^3.5.0
   # Adaptador de rede (implementa a HttpPort do núcleo)

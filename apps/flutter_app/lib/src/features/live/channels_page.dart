@@ -3,12 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:iptv_core/iptv_core.dart';
 
 import '../../theme.dart';
+import '../library/library_widgets.dart';
 import '../vod/vod_widgets.dart' show normalizeForSearch;
 import 'player_page.dart';
 
 class ChannelsPage extends StatefulWidget {
   const ChannelsPage({
     super.key,
+    required this.sourceId,
     required this.categoryName,
     required this.channels,
     required this.client,
@@ -16,6 +18,7 @@ class ChannelsPage extends StatefulWidget {
     required this.epg,
   });
 
+  final String sourceId;
   final String categoryName;
   final List<XtreamLiveStream> channels;
   final XtreamClient client;
@@ -40,7 +43,12 @@ class _ChannelsPageState extends State<ChannelsPage> {
   void _open(List<XtreamLiveStream> list, int index) {
     Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => PlayerPage(
-          channels: list, initialIndex: index, client: widget.client, format: widget.format, epg: widget.epg),
+          sourceId: widget.sourceId,
+          channels: list,
+          initialIndex: index,
+          client: widget.client,
+          format: widget.format,
+          epg: widget.epg),
     ));
   }
 
@@ -82,6 +90,14 @@ class _ChannelsPageState extends State<ChannelsPage> {
                         subtitle: c.number == null
                             ? null
                             : Text('Nº ${c.number}', style: const TextStyle(color: AppColors.textSecondary)),
+                        trailing: FavoriteButton(
+                          sourceId: widget.sourceId,
+                          kind: FavoriteKind.live,
+                          itemId: c.streamId,
+                          name: c.name,
+                          imageUrl: c.icon,
+                          compact: true,
+                        ),
                         onTap: () => _open(list, i),
                       );
                     },

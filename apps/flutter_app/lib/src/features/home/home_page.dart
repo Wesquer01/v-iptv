@@ -6,6 +6,7 @@ import 'package:iptv_core/iptv_core.dart';
 
 import '../../providers.dart';
 import '../../theme.dart';
+import '../library/library_widgets.dart';
 import '../live/channels_page.dart';
 import '../vod/movies_pages.dart';
 import '../vod/series_pages.dart';
@@ -23,7 +24,7 @@ class HomePage extends ConsumerStatefulWidget {
 }
 
 class _LiveOverview {
-  _LiveOverview(this.client, this.account, this.categories, this.byCategory, this.totalChannels)
+  _LiveOverview(this.client, this.account, this.categories, this.byCategory, this.byId)
       : epg = NowNextService(client.shortEpg),
         catalog = VodCatalog(client);
   final XtreamClient client;
@@ -36,7 +37,16 @@ class _LiveOverview {
   final XtreamAccount account;
   final List<XtreamCategory> categories;
   final Map<String, List<XtreamLiveStream>> byCategory;
-  final int totalChannels;
+
+  /// Canal pelo id (favoritos e histórico guardam só o id).
+  final Map<String, XtreamLiveStream> byId;
+  int get totalChannels => byId.length;
+
+  /// Os canais desses ids que ainda existem na lista, na mesma ordem.
+  List<XtreamLiveStream> channelsFor(Iterable<String> ids) => [
+        for (final id in ids)
+          if (byId[id] != null) byId[id]!,
+      ];
 
   /// HLS quando a conta permite: no teste real (10/11/2026) abriu em 2,0 s contra 3,4 s do TS
   /// no mesmo canal. Medido em um canal só — reavaliar com mais canais (ver docs/testes).
@@ -83,7 +93,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     for (final l in byCat.values) {
       l.sort((a, b) => (a.number ?? 1 << 30).compareTo(b.number ?? 1 << 30));
     }
-    return _LiveOverview(client, account, cats, byCat, live.length);
+    return _LiveOverview(client, account, cats, byCat, {for (final s in live) s.streamId: s});
   }
 
   Future<void> _remove() async {
@@ -91,7 +101,8 @@ class _HomePageState extends ConsumerState<HomePage> {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Remover assinatura?'),
-        content: Text('"${widget.source.name}" e a senha salva serão apagados deste computador.'),
+        content: Text('"${widget.source.name}", a senha salva, os favoritos e o histórico dela serão '
+            'apagados deste computador.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Remover')),
@@ -100,9 +111,22 @@ class _HomePageState extends ConsumerState<HomePage> {
     );
     if (ok != true) return;
     await ref.read(sourcesRepositoryProvider).remove(widget.source.id);
+    await ref.read(libraryProvider).removeSource(widget.source.id); // favoritos e histórico dela
     ref.read(selectedSourceProvider.notifier).select(null);
     ref.invalidate(sourcesProvider);
   }
+
+  List<Widget> _vodHeader(_LiveOverview data, WatchKind watchKind, FavoriteKind favKind) => [
+        ContinueWatchingRow(sourceId: widget.source.id, catalog: data.catalog, kind: watchKind),
+        FavoritesTile(
+          sourceId: widget.source.id,
+          kind: favKind,
+          onOpen: (_) => Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => FavoritesGridPage(sourceId: widget.source.id, kind: favKind, catalog: data.catalog),
+          )),
+        ),
+        const Divider(height: 1),
+      ];
 
   @override
   Widget build(BuildContext context) {
@@ -180,17 +204,19 @@ class _HomePageState extends ConsumerState<HomePage> {
                     key: const Key('movies-section'),
                     load: data.catalog.movieCategories,
                     emptyText: 'Esta assinatura não tem filmes.',
+                    header: _vodHeader(data, WatchKind.movie, FavoriteKind.movie),
                     onOpen: (c) => Navigator.of(context).push(MaterialPageRoute<void>(
-                        builder: (_) => MoviesGridPage(category: c, catalog: data.catalog))),
+                        builder: (_) => MoviesGridPage(sourceId: widget.source.id, category: c, catalog: data.catalog))),
                   ),
                 2 => CategoryListView(
                     key: const Key('series-section'),
                     load: data.catalog.seriesCategories,
                     emptyText: 'Esta assinatura não tem séries.',
+                    header: _vodHeader(data, WatchKind.episode, FavoriteKind.series),
                     onOpen: (c) => Navigator.of(context).push(MaterialPageRoute<void>(
-                        builder: (_) => SeriesGridPage(category: c, catalog: data.catalog))),
+                        builder: (_) => SeriesGridPage(sourceId: widget.source.id, category: c, catalog: data.catalog))),
                   ),
-                _ => _Overview(data: data),
+                _ => _Overview(sourceId: widget.source.id, data: data),
               },
             ),
           ]);
@@ -200,12 +226,32 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 }
 
-class _Overview extends StatelessWidget {
-  const _Overview({required this.data});
+class _Overview extends ConsumerWidget {
+  const _Overview({required this.sourceId, required this.data});
+  final String sourceId;
   final _LiveOverview data;
 
+  void _openChannels(BuildContext context, String title, List<XtreamLiveStream> channels) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => ChannelsPage(
+          sourceId: sourceId,
+          categoryName: title,
+          channels: channels,
+          client: data.client,
+          format: data.format,
+          epg: data.epg,
+        ),
+      ));
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final favs = data.channelsFor([
+      for (final f in ref.watch(favoritesProvider((sourceId, FavoriteKind.live))).value ?? const <FavoriteEntry>[])
+        f.itemId,
+    ]);
+    final recent = data.channelsFor([
+      for (final w in ref.watch(recentChannelsProvider(sourceId)).value ?? const <WatchEntry>[]) w.itemId,
+    ]);
     final t = Theme.of(context).textTheme;
     final a = data.account;
     final exp = a.expiresAt;
@@ -248,6 +294,30 @@ class _Overview extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 24),
+        Card(
+          child: Column(children: [
+            ListTile(
+              key: const Key('live-favorites'),
+              leading: const Icon(Icons.star, color: AppColors.warning),
+              title: const Text('Canais favoritos'),
+              subtitle: favs.isEmpty
+                  ? const Text('Use a estrela na lista de canais', style: TextStyle(color: AppColors.textSecondary))
+                  : null,
+              trailing: Text('${favs.length}', style: const TextStyle(color: AppColors.textSecondary)),
+              enabled: favs.isNotEmpty,
+              onTap: () => _openChannels(context, 'Canais favoritos', favs),
+            ),
+            ListTile(
+              key: const Key('live-recent'),
+              leading: const Icon(Icons.history),
+              title: const Text('Vistos recentemente'),
+              trailing: Text('${recent.length}', style: const TextStyle(color: AppColors.textSecondary)),
+              enabled: recent.isNotEmpty,
+              onTap: () => _openChannels(context, 'Vistos recentemente', recent),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 24),
         Text('TV ao vivo — ${data.categories.length} categorias',
             style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
         const SizedBox(height: 10),
@@ -265,15 +335,7 @@ class _Overview extends StatelessWidget {
                     const Icon(Icons.chevron_right, color: AppColors.textSecondary),
                   ]),
                   enabled: (data.byCategory[c.id]?.isNotEmpty ?? false),
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => ChannelsPage(
-                      categoryName: c.name,
-                      channels: data.byCategory[c.id] ?? const [],
-                      client: data.client,
-                      format: data.format,
-                      epg: data.epg,
-                    ),
-                  )),
+                  onTap: () => _openChannels(context, c.name, data.byCategory[c.id] ?? const []),
                 ),
             ],
           ),

@@ -7,6 +7,7 @@ environment:
 
 workspace:
   - packages/iptv_core
+  - packages/iptv_data
   - apps/flutter_app
 
 dev_dependencies:

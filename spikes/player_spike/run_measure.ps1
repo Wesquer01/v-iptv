@@ -1,4 +1,4 @@
-# Executa o protótipo e mede CPU/memória do processo de fora, a cada 2 segundos.
+﻿# Executa o protótipo e mede CPU/memória do processo de fora, a cada 2 segundos.
 # Uso:  powershell -File run_measure.ps1 -Tag autotest2 -AppArgs '--autotest','--seconds=15'
 param(
   [string]$Tag = 'run',
