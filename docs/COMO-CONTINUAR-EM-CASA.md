@@ -23,7 +23,7 @@ No PowerShell:
 
 ```
 cd C:\dev
-git clone https://github.com/<seu-usuário>/v-iptv.git iptv
+git clone https://github.com/Wesquer01/v-iptv.git iptv
 ```
 
 Na primeira vez o Git abre uma janela para você entrar na conta do GitHub.
