@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'branding.dart';
 import 'features/home/home_page.dart';
 import 'features/sources/add_source_page.dart';
 import 'providers.dart';
@@ -11,7 +12,7 @@ class IptvApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'Player IPTV',
+        title: appName,
         debugShowCheckedModeBanner: false,
         theme: buildDarkTheme(),
         home: const _Bootstrap(),
@@ -28,7 +29,7 @@ class _Bootstrap extends ConsumerWidget {
     ref.watch(settingsProvider); // carrega as configurações salvas já na abertura
     final selectedId = ref.watch(selectedSourceProvider);
     return sources.when(
-      loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
+      loading: () => const Scaffold(body: BrandBackground(dim: 0.1, child: SizedBox.shrink())),
       error: (_, _) => const Scaffold(
         body: Center(child: Text('Não foi possível ler as assinaturas salvas.')),
       ),

@@ -18,7 +18,11 @@ final playerEngineFactoryProvider = Provider<AppPlayerEngine Function()>(
     (ref) => () => MpvEngine(videoDecoding: ref.read(settingsProvider).videoDecoding));
 
 /// Registro local de eventos de reprodução (nulo nos testes automáticos).
-final playbackEventLogProvider = Provider<PlaybackEventLog?>((ref) => PlaybackEventLog.openDefault());
+final playbackEventLogProvider =
+    Provider<PlaybackEventLog?>((ref) => PlaybackEventLog.openDefault(ref.watch(dataRootProvider)));
+
+/// Pasta de dados do app, definida no main() antes de abrir a tela (nula = testes/memória).
+final dataRootProvider = Provider<String?>((ref) => null);
 
 /// Tela cheia da janela (nos testes: versão falsa que só registra os pedidos).
 final fullscreenProvider = Provider<FullscreenPort>((ref) => const NativeFullscreen());
@@ -60,7 +64,7 @@ final selectedSourceProvider = NotifierProvider<SelectedSource, String?>(Selecte
 // ---------- Biblioteca pessoal (favoritos, histórico, continuar assistindo) ----------
 
 /// Banco local (um arquivo): biblioteca pessoal + cópia local das listas.
-final localStoresProvider = Provider<LocalStores>((ref) => openDefaultLocalStores());
+final localStoresProvider = Provider<LocalStores>((ref) => openDefaultLocalStores(ref.watch(dataRootProvider)));
 
 final libraryProvider = Provider<Library>((ref) {
   final lib = Library(ref.watch(localStoresProvider).library);

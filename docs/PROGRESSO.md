@@ -201,11 +201,113 @@
     **`tools/build_app.ps1`** (apaga a fonte antes e, no fim, roda `tools/check_icons.py`, que confere se
     todo `Icons.*` usado no código está na fonte compilada). Usar sempre esse script para gerar o app.
     Confirmado pelo usuário em 12/11/2026: a engrenagem aparece.
+
+- 12/11/2026 — **Pacote para compartilhar (Windows):** `tools/package_app.ps1` gera
+  `dist/PlayerIPTV-<versão>-windows-x64.zip` (32 MB; 78 MB extraído). A pasta `dist/` é ignorada pelo Git.
+  - O app Flutter é uma **pasta** (exe + 15 DLLs + `data`), não um arquivo único; o .exe sozinho não abre.
+  - O pacote inclui as 3 DLLs do Visual C++ (msvcp140, vcruntime140, vcruntime140_1), para PCs que não as
+    têm, e um LEIA-ME (extrair antes de abrir; aviso do SmartScreen porque o app ainda não tem assinatura digital).
+  - Copia só exe/dll/data: a pasta Release tinha sobra de diagnóstico (`diag_engine.log`), que fica de fora.
+  - Antes de compactar, o script procura no pacote (texto e UTF-16) o nome de usuário do Windows e trechos
+    da assinatura, e para se achar algo. Hoje: nada encontrado. Assinaturas, senhas e favoritos nunca
+    vão no pacote (ficam no cofre do Windows e em %LOCALAPPDATA% de cada PC).
+  - **Ainda não:** instalador (um único `Setup.exe`, ex.: Inno Setup), assinatura digital (tira o aviso
+    do SmartScreen; custa caro) e avisos de licença das bibliotecas (libmpv/FFmpeg são LGPL) antes de
+    distribuir comercialmente.
+
+- 13/11/2026 — **Nome do app: "V iptv"** (escolhido pelo usuário). Aparece no título da janela, na barra de
+  tarefas, no Gerenciador de Tarefas (FileDescription), no pacote (`V-iptv-<versão>-windows-x64.zip`, com
+  `V iptv.exe` e LEIA-ME) e no README.
+  - **Mantidos de propósito:** `ProductName`/`CompanyName` do executável (o cofre de senhas do Windows fica em
+    `%APPDATA%\<CompanyName>\<ProductName>`; mudar faria o app esquecer as assinaturas salvas), a pasta
+    `%LOCALAPPDATA%\PlayerIPTV` (favoritos, histórico, configurações) e `iptv_app.exe` na pasta de
+    desenvolvimento (as ferramentas usam esse nome). Se um dia mudarmos, fazer com migração dos dados.
+  - Ícone: ver a entrada seguinte.
+
+- 13/11/2026 — **Logo "V iptv"** (enviada pelo usuário; guardada em `branding/logo_original.jpg`):
+  - `tools/make_branding.py` gera tudo a partir dela: `assets/branding/emblem.png` (emblema com fundo
+    transparente), `assets/branding/background.jpg` (papel de parede) e o ícone do programa
+    `windows/runner/resources/app_icon.ico` (16 a 256 px). Prévias em `branding/icon_preview_*.png`.
+  - Ícone: emblema sobre quadrado escuro arredondado. Em 16 e 24 px os traços finos viravam borrão, por isso
+    nesses tamanhos é um "V" grosso simplificado com o mesmo degradê roxo → ciano.
+  - No app: tela de boas-vindas com fundo nas cores da marca (logo desfocada) + emblema + "Bem-vindo ao V iptv";
+    tela de abertura (enquanto carrega pela 1ª vez) com a logo; emblema no topo do menu lateral; cores do tema
+    ajustadas à logo (roxo `#8A6CFF`, ciano `#22E1F5`, fundo levemente azulado).
+  - Memória: o fundo é decodificado em 1280 px (≈6 MB, em vez de 16 MB da imagem original) e o emblema no
+    tamanho exibido.
   - Desenhar a imagem em 720p não trouxe ganho.
 
 
+- 13/11/2026 — **Android: primeiro APK** (Fase 5 começou).
+  - Ferramentas no PC: Android SDK em `C:\dev\android-sdk` (cmdline-tools 23.0 com SHA-1 conferido,
+    platform-tools, plataformas 35/36, build-tools 36, NDK 28.2, CMake 3.22 — os dois últimos baixados pelo
+    próprio Gradle) e JDK 21. Licenças do SDK aceitas com autorização do usuário.
+    Dica: no Windows o `sdkmanager.bat` quebra nomes com `;` — usar `android.exe --sdk=... sdk install ...`.
+  - Projeto: `android/` criado com `flutter create --platforms=android --org dev.iptvplayer`.
+    `applicationId` = `dev.iptvplayer.iptv_app` (**nunca mudar**: o Android trataria como outro app).
+    Manifesto: permissão de internet, nome "V iptv", tráfego HTTP liberado (muitos servidores IPTV não usam
+    HTTPS), e entrada no menu da **Android TV** (`LEANBACK_LAUNCHER` + banner 320×180); toque e leanback marcados
+    como opcionais, então o mesmo APK instala em celular, TV box e Android TV.
+  - Ícones: `make_branding.py` agora gera também os ícones do Android (normais e adaptativos) e o banner da TV.
+  - Código: pasta de dados passou a vir de `app_paths.dart` (Windows continua `%LOCALAPPDATA%\PlayerIPTV`;
+    Android usa a pasta privada do app via `path_provider`). Decodificação "Placa de vídeo" no Android usa o
+    padrão do media_kit (`auto-safe`); "Processador" força software, como no Windows.
+  - Saída (`flutter build apk --release --split-per-abi`), copiada para `dist/`:
+    `V-iptv-0.1.0-android-arm64.apk` (33 MB, aparelhos 64 bits) e `V-iptv-0.1.0-android-arm32.apk` (30 MB,
+    TV boxes e celulares antigos de 32 bits). Varredura de dados pessoais nos dois: nada encontrado.
+    A primeira compilação levou ~78 min (download do Gradle/NDK); as próximas são bem mais rápidas.
+  - `flutter analyze` sem problemas e 27 testes do app passando.
+  - **Ainda não feito:** teste num aparelho real (a assinatura venceu em 13/11 — precisa renovada ou outra),
+    navegação por controle remoto (D-pad) na TV, layout de celular em pé, e chave de assinatura própria
+    (hoje o APK de release é assinado com a chave de depuração — serve para testar, não para a Play Store).
+
+- 17/11/2026 — **Primeiro teste no celular** (Poco M5s, Xiaomi), pelo usuário: app instalou e abriu, visual
+  aprovado. **Bug:** durante a reprodução os controles sumiam e nenhum toque os trazia de volta (sem trocar
+  episódio, legenda, áudio ou mexer na linha do tempo).
+  - Causa: os controles só reapareciam com o mouse se mexendo sobre o vídeo (`MouseRegion.onHover`); dedo na tela
+    não gera "passar o mouse". No filme, o toque ainda era tratado como clique de mouse (pausar).
+  - Correção (players ao vivo e de filmes/séries): toque de dedo no vídeo **mostra/esconde os controles**; clique de
+    mouse continua como antes (pausa no filme). Enquanto o dedo estiver encostado nos controles (ex.: arrastando a
+    linha do tempo) eles não somem. Em tela estreita (celular em pé) a barrinha de volume é escondida para caber
+    (volume pelos botões do aparelho).
+  - Testes novos simulando toque de dedo (filme e ao vivo); 29 testes do app passando. APKs refeitos em `dist/`.
+  - ✅ Confirmado pelo usuário no Poco M5s em 17/11/2026 ("Agora tá perfeito").
+
+- 17/11/2026 — **Preparação para a Play Store** (o usuário decidiu deixar Android TV e celular em pé para
+  atualizações futuras).
+  - Assinatura: `android/app/build.gradle.kts` lê a chave própria de `C:\dev\iptv-chave-android\key.properties`
+    (fora do projeto; outro lugar via variável `V_IPTV_KEY_PROPERTIES`). Sem a chave, APK continua com a chave de
+    desenvolvimento, e o `.aab` da loja **recusa** gerar, com mensagem explicando.
+  - `tools/criar_chave_android.ps1`: o usuário cria a chave (nome + senha digitados só por ele; nunca substitui
+    uma chave existente; lembra de fazer backup).
+  - Testado com uma chave de teste temporária (senha aleatória, apagada depois): sem chave → recusa; com chave →
+    `.aab` (74,5 MB) assinado com ela (conferido com `keytool -printcert`). O `.aab` de teste foi apagado.
+  - Imagens da loja em `branding/play_store/` (ícone 512×512 e destaque 1024×500), geradas por `make_branding.py`.
+  - Documentos em `docs/loja/`: política de privacidade (falta o e-mail de contato e publicar num link),
+    textos da página da loja e passo a passo do Play Console (conta, teste fechado com 12 testadores por 14 dias
+    para contas pessoais novas, formulários, riscos da política do Google para apps de IPTV).
+  - **Achado:** o `.aab` (diferente dos APKs) levava o **nome do usuário do Windows** em `resources.pb` — caminhos do
+    cache do Gradle (`C:\Users\<nome>\.gradle\caches\...`) que o aapt2 grava como origem dos recursos das
+    bibliotecas. Correção: `tools/build_playstore.ps1` compila com `GRADLE_USER_HOME=C:\dev\gradle-home`, confere
+    dentro de cada arquivo do `.aab` (nome do usuário, `C:\Users\`, padrões da assinatura) e só então copia para
+    `dist/V-iptv-<versão>-playstore.aab`; se achar algo, apaga e para.
+  - **Falta (usuário):** criar a chave, criar a conta no Play Console, publicar a política, tirar capturas de tela,
+    lista de teste com transmissões livres para o revisor do Google.
+
+- 11/12/2026 — **Busca global (lupa)**, pedida pelo usuário (achar "One Piece" sem saber a categoria). Começo
+  da etapa da TV LG: a busca foi feita no núcleo para a TV já nascer com ela (depois vai para celular e PC).
+  - `packages/iptv_core/lib/src/search/`: `searchKey` (sem acento/maiúscula/pontuação), `searchCatalog` (todas as
+    palavras em qualquer ordem; mais parecidos primeiro), `SearchEntry` (o mínimo de cada item, formato compacto
+    para salvar) e `SearchIndexer` (índice de filmes/séries montado categoria por categoria, 3 de cada vez, com
+    resultados aparecendo enquanto monta; salvo no aparelho e refeito após 24 h). Decisão 0004.
+  - 20 testes novos (166 no núcleo), passando no Windows e em JavaScript. Inclui: 50 mil itens buscados em menos de
+    0,5 s, limite de pedidos simultâneos, interrupção ao sair, falha de categoria/sem internet sem estragar o
+    índice salvo, e privacidade (índice sem usuário/senha/servidor).
+  - Ainda não está nas telas: guardar o índice no aparelho (SQLite/IndexedDB) e a lupa entram com o app da TV e,
+    depois, no celular e no PC.
+
 ## Pendências do usuário
-- Descobrir modelo e versão webOS da TV LG (Configurações → Suporte → Informações da TV).
+- ~~Descobrir modelo e versão webOS da TV LG~~ ✅ 11/12/2026: **50UP7550PSF** (linha 2021), **webOS 6.5.3** — acima do mínimo planejado (webOS 5).
 - ~~Colocar canais reais~~ ✅ (gerado pelo `teste_real.ps1`).
 - ~~Rodar o teste longo de 1 h (soak)~~ ✅ 11/11/2026. (Som do 24 Kitchen: problema do servidor.)
 

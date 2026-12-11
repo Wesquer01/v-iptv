@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iptv_core/iptv_core.dart';
 
+import '../../branding.dart';
 import '../../providers.dart';
 import '../../theme.dart';
 import '../library/library_widgets.dart';
@@ -241,12 +242,17 @@ class _HomePageState extends ConsumerState<HomePage> {
         builder: (context) {
           final data = _data;
           if (data == null && _error == null) {
-            return const Center(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                CircularProgressIndicator(),
-                SizedBox(height: 14),
-                Text('Carregando canais…'),
-              ]),
+            // 1ª abertura (sem lista salva): a logo enquanto os canais chegam.
+            return const BrandBackground(
+              dim: 0.1,
+              child: Align(
+                alignment: Alignment(0, 0.75),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  CircularProgressIndicator(),
+                  SizedBox(height: 14),
+                  Text('Carregando canais…'),
+                ]),
+              ),
             );
           }
           if (data == null) {
@@ -324,6 +330,7 @@ class _HomePageState extends ConsumerState<HomePage> {
               onDestinationSelected: (i) => setState(() => _section = i),
               labelType: NavigationRailLabelType.all,
               backgroundColor: AppColors.background,
+              leading: const Padding(padding: EdgeInsets.only(top: 4, bottom: 12), child: BrandEmblem(size: 44)),
               destinations: const [
                 NavigationRailDestination(icon: Icon(Icons.live_tv_outlined), selectedIcon: Icon(Icons.live_tv), label: Text('TV ao vivo')),
                 NavigationRailDestination(icon: Icon(Icons.movie_outlined), selectedIcon: Icon(Icons.movie), label: Text('Filmes')),

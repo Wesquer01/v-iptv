@@ -1,4 +1,4 @@
-# Player IPTV (nome provisório)
+# V iptv
 
 Reprodutor IPTV multiplataforma: o usuário adiciona a própria assinatura (Xtream ou lista M3U).
 O app **não** fornece, vende nem hospeda conteúdo.

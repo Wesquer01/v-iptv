@@ -76,18 +76,23 @@ Future<void> fill(WidgetTester tester, {String server = 'iptv.example.invalid', 
   await tester.enterText(find.byKey(const Key('field-server')), server);
   await tester.enterText(find.byKey(const Key('field-user')), user);
   await tester.enterText(find.byKey(const Key('field-pass')), pass);
+  // Janela de teste pequena (800x600): rola até o botão, como a pessoa faria.
+  await tester.ensureVisible(find.byKey(const Key('btn-connect')));
+  await tester.pumpAndSettle();
 }
 
 void main() {
   testWidgets('sem assinatura salva: mostra a tela de boas-vindas com o formulário', (tester) async {
     await pumpApp(tester, FakeServer());
-    expect(find.text('Bem-vindo'), findsOneWidget);
+    expect(find.text('Bem-vindo ao V iptv'), findsOneWidget);
     expect(find.byKey(const Key('btn-connect')), findsOneWidget);
   });
 
   testWidgets('campos vazios: mostra avisos e não chama o servidor', (tester) async {
     final server = FakeServer();
     await pumpApp(tester, server);
+    await tester.ensureVisible(find.byKey(const Key('btn-connect')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('btn-connect')));
     await tester.pumpAndSettle();
     expect(find.text('Informe o endereço do servidor.'), findsOneWidget);
@@ -134,7 +139,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Usuário ou senha incorretos.'), findsOneWidget);
     expect(store.debugContents, isEmpty);
-    expect(find.text('Bem-vindo'), findsOneWidget); // continua no formulário
+    expect(find.text('Bem-vindo ao V iptv'), findsOneWidget); // continua no formulário
   });
 
   testWidgets('servidor fora do ar (522): explica que é o provedor e não mostra a senha', (tester) async {
@@ -175,7 +180,7 @@ void main() {
     expect(find.text('Remover assinatura?'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Remover'));
     await tester.pumpAndSettle();
-    expect(find.text('Bem-vindo'), findsOneWidget);
+    expect(find.text('Bem-vindo ao V iptv'), findsOneWidget);
     expect(store.debugContents.values.where((v) => v == 'x'), isEmpty);
   });
 }

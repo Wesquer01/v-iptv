@@ -12,13 +12,11 @@ class PlaybackEventLog {
   final File _file;
   static const _maxBytes = 1 << 20;
 
-  /// Nulo em testes automáticos ou se não houver pasta de dados do usuário.
-  static PlaybackEventLog? openDefault() {
-    if (Platform.environment['FLUTTER_TEST'] == 'true') return null;
-    final base = Platform.environment['LOCALAPPDATA'];
-    if (base == null || base.isEmpty) return null;
+  /// Nulo em testes automáticos ou se não houver pasta de dados ([dataRoot], ver app_paths.dart).
+  static PlaybackEventLog? openDefault(String? dataRoot) {
+    if (dataRoot == null) return null;
     try {
-      final dir = Directory('$base${Platform.pathSeparator}PlayerIPTV${Platform.pathSeparator}logs')
+      final dir = Directory('$dataRoot${Platform.pathSeparator}logs')
         ..createSync(recursive: true);
       return PlaybackEventLog._(File('${dir.path}${Platform.pathSeparator}playback.log'));
     } on FileSystemException {

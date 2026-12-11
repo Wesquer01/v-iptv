@@ -41,7 +41,9 @@ void main() {
     expect(container.read(settingsProvider).videoDecoding, VideoDecoding.software);
     // O motor real não é criado no teste (precisa do libmpv); confere a escolha que ele receberia.
     expect(MpvEngine.hwdecFor(container.read(settingsProvider).videoDecoding), 'no');
-    expect(MpvEngine.hwdecFor(VideoDecoding.hardware), 'auto');
+    expect(MpvEngine.hwdecFor(VideoDecoding.hardware, windows: true), 'auto');
+    expect(MpvEngine.hwdecFor(VideoDecoding.hardware, windows: false), isNull); // Android: o media_kit decide
+    expect(MpvEngine.hwdecFor(VideoDecoding.software, windows: false), 'no');
   });
 
   testWidgets('configuração salva é carregada ao abrir o app', (tester) async {

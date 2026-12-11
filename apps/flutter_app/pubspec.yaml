@@ -1,5 +1,5 @@
 name: iptv_app
-description: "Player IPTV — app Flutter (Windows; depois Android, Android TV, iOS)."
+description: "V iptv — app Flutter (Windows; depois Android, Android TV, iOS)."
 publish_to: 'none'
 version: 0.1.0+1
 resolution: workspace
@@ -19,6 +19,8 @@ dependencies:
   http: ^1.6.0
   # Cofre de senhas do sistema (Windows/Android/iOS)
   flutter_secure_storage: ^11.2.0
+  # Pasta de dados do app no Android/iOS (no Windows continua %LOCALAPPDATA%\PlayerIPTV)
+  path_provider: ^2.1.5
   # Motor de reprodução libmpv (validado na Fase 1.5 — docs/testes/)
   media_kit: ^1.2.6
   media_kit_video: ^2.0.1
@@ -31,3 +33,6 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    # Logo "V iptv" (gerada por tools/make_branding.py)
+    - assets/branding/

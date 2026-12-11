@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 /// Tema escuro do app. Cores centralizadas aqui (no futuro viram "design tokens"
 /// compartilhados com o app webOS — ver shared/design-tokens no planejamento).
 class AppColors {
-  static const background = Color(0xFF0E0F13);
-  static const surface = Color(0xFF171920);
-  static const surfaceHigh = Color(0xFF21242D);
-  static const accent = Color(0xFF8B7CFF);
+  // Fundo levemente azulado e destaque roxo/ciano: as cores da logo "V iptv" (branding/logo_original.jpg).
+  static const background = Color(0xFF0B0E15);
+  static const surface = Color(0xFF151923);
+  static const surfaceHigh = Color(0xFF1F2430);
+  static const accent = Color(0xFF8A6CFF);
+  static const accentCyan = Color(0xFF22E1F5);
   static const textPrimary = Color(0xFFF2F3F7);
   static const textSecondary = Color(0xFFA3A8B8);
   static const danger = Color(0xFFFF6B6B);
@@ -21,6 +23,7 @@ ThemeData buildDarkTheme() {
   ).copyWith(
     surface: AppColors.surface,
     primary: AppColors.accent,
+    secondary: AppColors.accentCyan,
     error: AppColors.danger,
   );
   return ThemeData(

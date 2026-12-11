@@ -27,3 +27,6 @@
 Thumbs.db
 desktop.ini
 *.log
+
+# Pacotes para compartilhar (tools/package_app.ps1)
+/dist/

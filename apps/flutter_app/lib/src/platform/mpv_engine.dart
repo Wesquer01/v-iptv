@@ -14,6 +14,7 @@
 //    (b) ao trocar de vídeo, o mpv fica ocioso por um instante (yes -> no em ~5 ms).
 //    Tratar esses "yes" como falha mostrava "Não foi possível abrir" com o filme tocando.
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/widgets.dart';
 import 'package:iptv_core/iptv_core.dart';
@@ -29,8 +30,12 @@ class MpvEngine implements AppPlayerEngine {
   static const bufferAheadBytes = 16 * 1024 * 1024;
   static const bufferBehindBytes = 4 * 1024 * 1024;
 
-  /// Valor da opção `hwdec` do mpv para a escolha das configurações.
-  static String hwdecFor(VideoDecoding d) => d == VideoDecoding.software ? 'no' : 'auto';
+  /// Valor da opção `hwdec` do mpv para a escolha das configurações. Nulo = deixa o media_kit decidir
+  /// (no Android ele usa 'auto-safe' e força software em emulador, que não tem decodificador de verdade).
+  static String? hwdecFor(VideoDecoding d, {bool? windows}) {
+    if (d == VideoDecoding.software) return 'no';
+    return (windows ?? Platform.isWindows) ? 'auto' : null;
+  }
 
   /// [debugLog]: diagnóstico interno (eventos do motor). Nunca recebe URLs.
   MpvEngine({this.debugLog, this.videoDecoding = VideoDecoding.hardware})

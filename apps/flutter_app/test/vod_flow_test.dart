@@ -2,6 +2,7 @@
 // Servidor simulado e motor falso.
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -114,6 +115,70 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('player-ended')), findsOneWidget);
     expect(find.byKey(const Key('btn-next-episode')), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('Player de filme no celular: toque mostra/esconde os controles; mouse pausa', (tester) async {
+    // Bug relatado no Poco M5s: os controles sumiam e nenhum toque os trazia de volta (só voltavam com o mouse).
+    await start(tester);
+    await tester.tap(find.text('Filmes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('vodcat-10')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('movie-55')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('btn-watch')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    engine.emit(EngineState.playing);
+    engine.emitProgress(pos: const Duration(minutes: 1), dur: const Duration(hours: 1));
+    await tester.pump();
+
+    double opacity() => tester
+        .widget<AnimatedOpacity>(
+            find.ancestor(of: find.byKey(const Key('btn-play-pause')), matching: find.byType(AnimatedOpacity)))
+        .opacity;
+
+    await tester.pump(const Duration(seconds: 5));
+    expect(opacity(), 0, reason: 'controles somem sozinhos');
+
+    // toque (dedo) no vídeo: controles voltam, sem pausar
+    await tester.tap(find.byKey(const Key('video-area')));
+    await tester.pump(const Duration(milliseconds: 350)); // espera descartar o toque duplo
+    expect(opacity(), 1);
+    expect(engine.pauses, 0);
+
+    // com os controles na tela, o toque nos botões funciona (ex.: pausar pelo botão)
+    await tester.tap(find.byKey(const Key('btn-play-pause')));
+    await tester.pump();
+    expect(engine.pauses, 1);
+    engine.emitProgress(isPaused: false);
+    await tester.pump();
+
+    // segurar o dedo na linha do tempo não deixa os controles sumirem no meio
+    final hold = await tester.startGesture(tester.getCenter(find.byKey(const Key('vod-seek'))));
+    await tester.pump(const Duration(seconds: 6));
+    expect(opacity(), 1);
+    await hold.up();
+    await tester.pump(const Duration(seconds: 5));
+    expect(opacity(), 0, reason: 'depois de soltar, somem de novo');
+
+    // toque de novo mostra; outro toque esconde na hora
+    await tester.tap(find.byKey(const Key('video-area')));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(opacity(), 1);
+    await tester.tap(find.byKey(const Key('video-area')), warnIfMissed: false);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 250)); // animação
+    expect(opacity(), 0);
+
+    // no PC (mouse), clicar no vídeo continua pausando
+    final pausesBefore = engine.pauses;
+    await tester.tap(find.byKey(const Key('video-area')), kind: PointerDeviceKind.mouse, warnIfMissed: false);
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(engine.pauses, pausesBefore + 1);
+
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump(const Duration(seconds: 5));
   });

@@ -196,6 +196,32 @@ void main() {
     await tester.pump();
   }
 
+  testWidgets('player ao vivo no celular: toque no vídeo traz os controles de volta', (tester) async {
+    await openPlayerA(tester);
+    engine.emit(EngineState.playing);
+    await tester.pump();
+
+    final nextBtn = find.byTooltip('Próximo canal (↓)');
+    double opacity() => tester
+        .widget<AnimatedOpacity>(find.ancestor(of: nextBtn, matching: find.byType(AnimatedOpacity)))
+        .opacity;
+
+    await tester.pump(const Duration(seconds: 5));
+    expect(opacity(), 0);
+    await tester.tap(find.byKey(const Key('video-area')));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(opacity(), 1);
+
+    // e dá para trocar de canal pelo botão
+    await tester.tap(nextBtn);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(engine.opened.last.pathSegments.last, '2.m3u8');
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('player mostra "Agora" e "Depois" do canal, com barra de progresso', (tester) async {
     await openPlayerA(tester);
     expect(find.byKey(const Key('now-next')), findsOneWidget);

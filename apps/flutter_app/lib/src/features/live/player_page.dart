@@ -4,6 +4,7 @@
 // Mouse: clique duplo no vídeo alterna tela cheia.
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -139,9 +140,48 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     setState(() => _overlay = true);
     _overlayTimer?.cancel();
     _overlayTimer = Timer(const Duration(seconds: 4), () {
-      if (mounted) setState(() => _overlay = false);
+      if (mounted && _overlayPointers == 0) setState(() => _overlay = false);
     });
   }
+
+  /// Toque/clique no vídeo. Mouse: pausa/continua (como no PC). Toque (celular/tablet): mostra ou esconde
+  /// os controles — no celular não existe "passar o mouse", então era a única forma de trazê-los de volta.
+  void _onVideoTap(TapUpDetails d) {
+    if (d.kind == PointerDeviceKind.mouse) {
+      _bumpOverlay();
+    } else {
+      _toggleOverlay();
+    }
+  }
+
+  void _toggleOverlay() {
+    if (_overlay) {
+      _overlayTimer?.cancel();
+      setState(() => _overlay = false);
+    } else {
+      _bumpOverlay();
+    }
+  }
+
+  // Dedos encostados nos controles: enquanto houver algum (ex.: arrastando a linha do tempo), não esconde.
+  int _overlayPointers = 0;
+
+  void _overlayPointerDown(PointerDownEvent _) {
+    _overlayPointers++;
+    _overlayTimer?.cancel();
+  }
+
+  void _overlayPointerUp(PointerEvent _) {
+    if (_overlayPointers > 0) _overlayPointers--;
+    if (_overlayPointers == 0) _bumpOverlay();
+  }
+
+  Widget _touchKeepsOverlay(Widget child) => Listener(
+        onPointerDown: _overlayPointerDown,
+        onPointerUp: _overlayPointerUp,
+        onPointerCancel: _overlayPointerUp,
+        child: child,
+      );
 
   Future<void> _setVolume(double v) async {
     setState(() {
@@ -250,6 +290,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
               GestureDetector(
                 key: const Key('video-area'),
                 behavior: HitTestBehavior.opaque,
+                onTapUp: _onVideoTap,
                 onDoubleTap: _toggleFullscreen,
                 child: Center(child: _engine.buildVideoView()),
               ),
@@ -286,7 +327,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
               AnimatedOpacity(
                 opacity: showOverlay ? 1 : 0,
                 duration: const Duration(milliseconds: 200),
-                child: IgnorePointer(ignoring: !showOverlay, child: _overlayBars(context)),
+                child: IgnorePointer(ignoring: !showOverlay, child: _touchKeepsOverlay(_overlayBars(context))),
               ),
             ],
           ),
@@ -358,10 +399,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
               icon: Icon(_muted || _volume == 0 ? Icons.volume_off : Icons.volume_up),
               onPressed: _toggleMute,
             ),
-            SizedBox(
-              width: 140,
-              child: Slider(value: _muted ? 0 : _volume, max: 100, onChanged: _setVolume),
-            ),
+            // Celular em pé: não cabe; o volume fica nos botões do aparelho.
+            if (MediaQuery.sizeOf(context).width >= 600)
+              SizedBox(
+                width: 140,
+                child: Slider(value: _muted ? 0 : _volume, max: 100, onChanged: _setVolume),
+              ),
             const Spacer(),
             TrackMenu(
               tooltip: 'Áudio (A)',

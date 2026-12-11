@@ -89,8 +89,11 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
+            // CompanyName e ProductName definem a pasta onde o cofre de senhas fica salvo
+            // (%APPDATA%\dev.iptvplayer\iptv_app). NAO mudar: o app esqueceria as assinaturas salvas.
+            // O nome que a pessoa ve ("V iptv") vai em FileDescription (Gerenciador de Tarefas).
             VALUE "CompanyName", "dev.iptvplayer" "\0"
-            VALUE "FileDescription", "iptv_app" "\0"
+            VALUE "FileDescription", "V iptv" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "iptv_app" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 dev.iptvplayer. All rights reserved." "\0"

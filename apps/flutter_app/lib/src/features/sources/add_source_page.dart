@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iptv_core/iptv_core.dart';
 
 import '../../providers.dart';
+import '../../branding.dart';
 import '../../theme.dart';
 
 class AddSourcePage extends ConsumerStatefulWidget {
@@ -75,105 +76,110 @@ class _AddSourcePageState extends ConsumerState<AddSourcePage> {
     final t = Theme.of(context).textTheme;
     return Scaffold(
       appBar: widget.isFirst ? null : AppBar(title: const Text('Adicionar assinatura')),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: Form(
-              key: _form,
-              child: AutofillGroup(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (widget.isFirst) ...[
-                      Text('Bem-vindo', style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 8),
-                      Text('Adicione a sua assinatura IPTV para começar.',
-                          style: t.bodyLarge?.copyWith(color: AppColors.textSecondary)),
-                      const SizedBox(height: 28),
-                    ],
-                    TextFormField(
-                      key: const Key('field-server'),
-                      controller: _server,
-                      autofocus: true,
-                      enabled: !_busy,
-                      keyboardType: TextInputType.url,
-                      textInputAction: TextInputAction.next,
-                      autocorrect: false,
-                      decoration: const InputDecoration(
-                        labelText: 'Endereço do servidor',
-                        hintText: 'ex.: http://exemplo.com:8080',
-                        prefixIcon: Icon(Icons.dns_outlined),
+      body: BrandBackground(
+        blur: true,
+        dim: 0.55,
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: Form(
+                key: _form,
+                child: AutofillGroup(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (widget.isFirst) ...[
+                        const Center(child: BrandEmblem(size: 96)),
+                        const SizedBox(height: 12),
+                        Text('Bem-vindo ao $appName', style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Adicione a sua assinatura IPTV para começar.',
+                          style: t.bodyLarge?.copyWith(color: AppColors.textSecondary),
+                        ),
+                        const SizedBox(height: 28),
+                      ],
+                      TextFormField(
+                        key: const Key('field-server'),
+                        controller: _server,
+                        autofocus: true,
+                        enabled: !_busy,
+                        keyboardType: TextInputType.url,
+                        textInputAction: TextInputAction.next,
+                        autocorrect: false,
+                        decoration: const InputDecoration(
+                          labelText: 'Endereço do servidor',
+                          hintText: 'ex.: http://exemplo.com:8080',
+                          prefixIcon: Icon(Icons.dns_outlined),
+                        ),
+                        validator: (v) => _required(v, 'o endereço do servidor'),
                       ),
-                      validator: (v) => _required(v, 'o endereço do servidor'),
-                    ),
-                    const SizedBox(height: 14),
-                    TextFormField(
-                      key: const Key('field-user'),
-                      controller: _user,
-                      enabled: !_busy,
-                      textInputAction: TextInputAction.next,
-                      autocorrect: false,
-                      autofillHints: const [AutofillHints.username],
-                      decoration: const InputDecoration(labelText: 'Usuário', prefixIcon: Icon(Icons.person_outline)),
-                      validator: (v) => _required(v, 'o usuário'),
-                    ),
-                    const SizedBox(height: 14),
-                    TextFormField(
-                      key: const Key('field-pass'),
-                      controller: _pass,
-                      enabled: !_busy,
-                      obscureText: _hidePassword,
-                      enableSuggestions: false,
-                      autocorrect: false,
-                      textInputAction: TextInputAction.next,
-                      autofillHints: const [AutofillHints.password],
-                      decoration: InputDecoration(
-                        labelText: 'Senha',
-                        prefixIcon: const Icon(Icons.lock_outline),
-                        suffixIcon: IconButton(
-                          tooltip: _hidePassword ? 'Mostrar senha' : 'Esconder senha',
-                          icon: Icon(_hidePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-                          onPressed: () => setState(() => _hidePassword = !_hidePassword),
+                      const SizedBox(height: 14),
+                      TextFormField(
+                        key: const Key('field-user'),
+                        controller: _user,
+                        enabled: !_busy,
+                        textInputAction: TextInputAction.next,
+                        autocorrect: false,
+                        autofillHints: const [AutofillHints.username],
+                        decoration: const InputDecoration(labelText: 'Usuário', prefixIcon: Icon(Icons.person_outline)),
+                        validator: (v) => _required(v, 'o usuário'),
+                      ),
+                      const SizedBox(height: 14),
+                      TextFormField(
+                        key: const Key('field-pass'),
+                        controller: _pass,
+                        enabled: !_busy,
+                        obscureText: _hidePassword,
+                        enableSuggestions: false,
+                        autocorrect: false,
+                        textInputAction: TextInputAction.next,
+                        autofillHints: const [AutofillHints.password],
+                        decoration: InputDecoration(
+                          labelText: 'Senha',
+                          prefixIcon: const Icon(Icons.lock_outline),
+                          suffixIcon: IconButton(
+                            tooltip: _hidePassword ? 'Mostrar senha' : 'Esconder senha',
+                            icon: Icon(_hidePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                            onPressed: () => setState(() => _hidePassword = !_hidePassword),
+                          ),
+                        ),
+                        validator: (v) => (v == null || v.isEmpty) ? 'Informe a senha.' : null,
+                      ),
+                      const SizedBox(height: 14),
+                      TextFormField(
+                        key: const Key('field-name'),
+                        controller: _name,
+                        enabled: !_busy,
+                        textInputAction: TextInputAction.done,
+                        onFieldSubmitted: (_) => _submit(),
+                        decoration: const InputDecoration(
+                          labelText: 'Nome (opcional)',
+                          hintText: 'ex.: TV da sala',
+                          prefixIcon: Icon(Icons.label_outline),
                         ),
                       ),
-                      validator: (v) => (v == null || v.isEmpty) ? 'Informe a senha.' : null,
-                    ),
-                    const SizedBox(height: 14),
-                    TextFormField(
-                      key: const Key('field-name'),
-                      controller: _name,
-                      enabled: !_busy,
-                      textInputAction: TextInputAction.done,
-                      onFieldSubmitted: (_) => _submit(),
-                      decoration: const InputDecoration(
-                        labelText: 'Nome (opcional)',
-                        hintText: 'ex.: TV da sala',
-                        prefixIcon: Icon(Icons.label_outline),
+                      if (_error != null) ...[const SizedBox(height: 16), _ErrorBox(message: _error!)],
+                      const SizedBox(height: 22),
+                      FilledButton(
+                        key: const Key('btn-connect'),
+                        onPressed: _busy ? null : _submit,
+                        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+                        child: _busy
+                            ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
+                            : const Text('Conectar e salvar'),
                       ),
-                    ),
-                    if (_error != null) ...[
-                      const SizedBox(height: 16),
-                      _ErrorBox(message: _error!),
+                      const SizedBox(height: 18),
+                      Text(
+                        'Seus dados ficam só neste computador; a senha é guardada protegida pelo Windows. '
+                        'Use apenas assinaturas e conteúdos autorizados.',
+                        textAlign: TextAlign.center,
+                        style: t.bodySmall?.copyWith(color: AppColors.textSecondary),
+                      ),
                     ],
-                    const SizedBox(height: 22),
-                    FilledButton(
-                      key: const Key('btn-connect'),
-                      onPressed: _busy ? null : _submit,
-                      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
-                      child: _busy
-                          ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
-                          : const Text('Conectar e salvar'),
-                    ),
-                    const SizedBox(height: 18),
-                    Text(
-                      'Seus dados ficam só neste computador; a senha é guardada protegida pelo Windows. '
-                      'Use apenas assinaturas e conteúdos autorizados.',
-                      textAlign: TextAlign.center,
-                      style: t.bodySmall?.copyWith(color: AppColors.textSecondary),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -190,20 +196,20 @@ class _ErrorBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        key: const Key('error-box'),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppColors.danger.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: AppColors.danger.withValues(alpha: 0.5)),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Icon(Icons.error_outline, color: AppColors.danger, size: 20),
-            const SizedBox(width: 10),
-            Expanded(child: Text(message)),
-          ],
-        ),
-      );
+    key: const Key('error-box'),
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: AppColors.danger.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: AppColors.danger.withValues(alpha: 0.5)),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Icon(Icons.error_outline, color: AppColors.danger, size: 20),
+        const SizedBox(width: 10),
+        Expanded(child: Text(message)),
+      ],
+    ),
+  );
 }

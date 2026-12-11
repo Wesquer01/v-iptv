@@ -13,14 +13,13 @@ class LocalStores {
   final SettingsStore settings;
 }
 
-LocalStores openDefaultLocalStores() {
+/// [dataRoot]: pasta de dados do app (ver app_paths.dart); nula = tudo em memória.
+LocalStores openDefaultLocalStores(String? dataRoot) {
   LocalStores memory() => LocalStores(InMemoryLibraryStore(), InMemoryCatalogCache(), InMemorySettingsStore());
-  if (Platform.environment['FLUTTER_TEST'] == 'true') return memory();
-  final base = Platform.environment['LOCALAPPDATA'];
-  if (base == null || base.isEmpty) return memory();
+  if (dataRoot == null) return memory();
   final sep = Platform.pathSeparator;
   try {
-    final db = LibraryDatabase.open('$base${sep}PlayerIPTV${sep}data${sep}biblioteca.sqlite');
+    final db = LibraryDatabase.open('$dataRoot${sep}data${sep}biblioteca.sqlite');
     return LocalStores(db, db, db);
   } on FileSystemException {
     // Sem pasta gravável: o app funciona, só não lembra entre sessões.

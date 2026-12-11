@@ -1,5 +1,5 @@
 ﻿# TESTE LONGO (estabilidade): mede memória e CPU do app a cada minuto e resume no final.
-# Só OBSERVA o processo "iptv_app" — não usa nem lê senhas, nem acessa a rede.
+# Só OBSERVA o processo do app ("iptv_app" na pasta de desenvolvimento, "V iptv" no pacote) — não usa nem lê senhas, nem acessa a rede.
 #
 # Uso (no PowerShell):
 #   powershell -ExecutionPolicy Bypass -File C:\dev\iptv\tools\monitor_app.ps1 -Horas 3
@@ -16,6 +16,7 @@ New-Item -ItemType Directory -Force $saidaDir | Out-Null
 $csv = Join-Path $saidaDir 'soak_ultimo.csv'
 $eventos = Join-Path $env:LOCALAPPDATA 'PlayerIPTV\logs\playback.log'
 $cult = [Globalization.CultureInfo]::InvariantCulture
+$nomesProcesso = @('iptv_app', 'V iptv')
 
 function Resumo {
   if (-not (Test-Path $csv)) { Write-Host 'Nenhuma medição encontrada.'; return }
@@ -60,13 +61,13 @@ function Resumo {
 
 if ($SoResumo) { Resumo; exit 0 }
 
-Write-Host '=== Teste longo do Player IPTV ===' -ForegroundColor Cyan
+Write-Host '=== Teste longo do V iptv ===' -ForegroundColor Cyan
 Write-Host '1) Abra o app, entre num canal AO VIVO e deixe tocando (pode pôr em tela cheia).'
 Write-Host '2) Não use a assinatura em outro aparelho durante o teste.'
 Write-Host "3) Este script mede por $Horas hora(s). Ctrl+C para parar antes.`n"
 Write-Host 'Esperando o app abrir...'
 $p = $null
-while (-not $p) { $p = Get-Process iptv_app -ErrorAction SilentlyContinue | Select-Object -First 1; if (-not $p) { Start-Sleep 3 } }
+while (-not $p) { $p = Get-Process -Name $nomesProcesso -ErrorAction SilentlyContinue | Select-Object -First 1; if (-not $p) { Start-Sleep 3 } }
 Write-Host "App encontrado (processo $($p.Id)). Medindo a cada $IntervaloSeg s..." -ForegroundColor Green
 
 'hora,minuto,ws_mb,privada_mb,cpu_pct,handles,threads,vivo' | Set-Content $csv -Encoding UTF8
@@ -83,9 +84,9 @@ try {
       # app fechou/caiu: registra e tenta achar de novo (se o usuário reabrir)
       ('{0},{1},0,0,0,0,0,nao' -f $agora.ToString('s'), $min.ToString('0.0', $cult)) | Add-Content $csv
       Write-Host ("{0:HH:mm}  APP FECHADO/CAIU" -f $agora) -ForegroundColor Red
-      $p = Get-Process iptv_app -ErrorAction SilentlyContinue | Select-Object -First 1
+      $p = Get-Process -Name $nomesProcesso -ErrorAction SilentlyContinue | Select-Object -First 1
       if ($p) { $cpuAnt = $p.TotalProcessorTime.TotalMilliseconds; $tAnt = Get-Date }
-      while (-not $p -and (Get-Date) -lt $fim) { Start-Sleep 5; $p = Get-Process iptv_app -ErrorAction SilentlyContinue | Select-Object -First 1 }
+      while (-not $p -and (Get-Date) -lt $fim) { Start-Sleep 5; $p = Get-Process -Name $nomesProcesso -ErrorAction SilentlyContinue | Select-Object -First 1 }
       continue
     }
     $cpuMs = $p.TotalProcessorTime.TotalMilliseconds
