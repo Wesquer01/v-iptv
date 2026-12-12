@@ -1,0 +1,14 @@
+{
+  "id": "dev.iptvplayer.viptv",
+  "version": "0.3.0",
+  "vendor": "V iptv",
+  "type": "web",
+  "main": "index.html",
+  "title": "V iptv",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "bgColor": "#0B0E15",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true,
+  "requiredACG": []
+}

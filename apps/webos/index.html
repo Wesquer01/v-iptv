@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>V iptv</title>
+<meta name="viewport" content="width=1920, height=1080">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- Tela 1: adicionar assinatura -->
+  <section id="screen-setup" class="screen hidden">
+    <div class="setup-card">
+      <div class="setup-head">
+        <img src="img/emblem.png" class="setup-logo" alt="">
+        <div>
+          <h1>V iptv</h1>
+          <p class="muted">Adicione a sua assinatura Xtream. O app não fornece, vende nem hospeda conteúdo.</p>
+        </div>
+      </div>
+      <label class="field">Endereço do servidor (ou o link M3U completo)
+        <input id="f-server" type="text" placeholder="http://exemplo.com:8080" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="field">Usuário
+        <input id="f-user" type="text" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="field">Senha
+        <input id="f-pass" type="password" autocomplete="off">
+      </label>
+      <div class="buttons">
+        <button id="b-login" class="btn primary">Entrar</button>
+        <button id="b-demo" class="btn">Modo demonstração</button>
+      </div>
+      <p id="setup-msg" class="msg"></p>
+    </div>
+  </section>
+
+  <!-- Tela 2: abas (Ao vivo · Filmes · Séries · Buscar) com categorias e itens -->
+  <section id="screen-browse" class="screen hidden">
+    <header class="topbar">
+      <img src="img/emblem.png" class="top-logo" alt="">
+      <span class="brand">V iptv</span>
+      <nav id="tabs" class="tabs"></nav>
+      <span id="acct" class="muted acct"></span>
+    </header>
+    <div class="columns">
+      <div class="col col-cats" id="col-cats">
+        <h2 id="cats-title">Categorias</h2>
+        <div id="search-box" class="search-box hidden">
+          <input id="search-input" type="text" placeholder="Digite para buscar…" autocomplete="off" spellcheck="false">
+        </div>
+        <div id="list-cats" class="vlist"></div>
+      </div>
+      <div class="col col-chans" id="col-items">
+        <h2 id="items-title">Canais</h2>
+        <div id="list-items" class="vlist"></div>
+        <p id="items-msg" class="msg center"></p>
+      </div>
+    </div>
+    <footer class="hintbar">OK abrir · segure OK: favorito · ▲ no topo: abas · ◀ ▶ trocar coluna · CH+/CH− página · Voltar sair</footer>
+  </section>
+
+  <!-- Tela 3: detalhes do filme -->
+  <section id="screen-detail" class="screen hidden">
+    <div class="detail">
+      <img id="detail-poster" class="detail-poster" alt="">
+      <div class="detail-body">
+        <h1 id="detail-title"></h1>
+        <div id="detail-meta" class="detail-meta muted"></div>
+        <p id="detail-plot" class="detail-plot"></p>
+        <div id="detail-extra" class="detail-extra muted"></div>
+        <div id="detail-buttons" class="buttons"></div>
+        <p id="detail-msg" class="msg"></p>
+      </div>
+    </div>
+    <footer class="hintbar">◀ ▶ escolher · OK confirmar · Voltar</footer>
+  </section>
+
+  <!-- Tela 4: série (temporadas e episódios) -->
+  <section id="screen-series" class="screen hidden">
+    <header class="series-head">
+      <img id="series-poster" class="series-poster" alt="">
+      <div class="series-info">
+        <h1 id="series-title"></h1>
+        <div id="series-meta" class="muted"></div>
+        <p id="series-plot" class="series-plot"></p>
+        <div id="series-resume" class="series-resume"></div>
+        <div id="series-fav" class="series-fav muted"></div>
+      </div>
+    </header>
+    <div class="columns series-cols">
+      <div class="col col-cats" id="col-seasons">
+        <h2>Temporadas</h2>
+        <div id="list-seasons" class="vlist"></div>
+      </div>
+      <div class="col col-chans active" id="col-episodes">
+        <h2 id="episodes-title">Episódios</h2>
+        <div id="list-episodes" class="vlist"></div>
+        <p id="series-msg" class="msg center"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Tela 5: player -->
+  <section id="screen-player" class="screen hidden">
+    <video id="video" preload="auto"></video>
+    <div id="osd" class="osd hidden">
+      <div class="osd-row">
+        <div class="osd-num" id="osd-num"></div>
+        <div class="osd-main">
+          <div class="osd-name" id="osd-name"></div>
+          <div class="osd-info" id="osd-info"></div>
+        </div>
+      </div>
+      <div class="osd-vod">
+        <div class="osd-bar"><div id="osd-fill" class="osd-fill"></div></div>
+        <div class="osd-time-row"><span id="osd-time"></span><span class="muted">OK pausar · ◀ ▶ voltar/avançar · Voltar sair</span></div>
+      </div>
+    </div>
+    <div id="player-status" class="player-status hidden"></div>
+  </section>
+
+  <div id="toast" class="toast hidden"></div>
+</div>
+<!-- Players alternativos (Apache-2.0, licenças em lib/): mpegts.js para .ts, hls.js para HLS recusado pelo player nativo -->
+<script src="lib/mpegts.js"></script>
+<script src="lib/hls.min.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

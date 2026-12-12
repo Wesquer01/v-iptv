@@ -306,6 +306,34 @@
   - Ainda não está nas telas: guardar o índice no aparelho (SQLite/IndexedDB) e a lupa entram com o app da TV e,
     depois, no celular e no PC.
 
+- 11/12/2026 — **Fase 6 iniciada: protótipo LG webOS** em `apps/webos/`.
+  - Feito em JavaScript puro, compatível com o Chromium antigo da TV (sem `?.`/`??`).
+  - Tem: assinatura Xtream (aceita colar o link M3U), categorias e canais ao vivo com lista virtual, player `<video>` nativo (HLS com reserva TS), "abriu em X s", navegação pelo controle e Modo demonstração.
+  - Ainda não usa o núcleo Dart compilado para JS.
+  - Testado no navegador do PC com o modo demonstração (navegação, lista de 3.000 itens, player, erro de canal, erro de login).
+  - Pacote gerado com `tools/package_webos.ps1` (CLI `@webos-tools/cli` 3.2.6).
+  - Instalado e aberto na TV via Developer Mode (`ares-install`/`ares-launch` OK). A TV informa sdkVersion 6.6.0 e firmware 03.60.96.
+  - Teste na TV (v0.1.0):
+    - login Xtream OK (R4 não apareceu);
+    - HLS abre;
+    - os canais que caíam em MPEG-TS não abriam;
+    - sem travamentos e com som normal.
+  - v0.1.1: sequência de modos (HLS nativo → mpegts.js → hls.js → TS nativo), com o modo que funcionou guardado por canal. Detalhes em `docs/testes/2026-12-11-tv-lg-prototipo.md`.
+  - ✅ v0.1.1 na TV: os canais MPEG-TS passaram a abrir. **Protótipo webOS viável** (R2 e R4 resolvidos com este provedor).
+  - ✅ **v0.2.0 testada na TV pelo usuário com a assinatura real (11/12/2026): funcionou tudo.**
+    - abas Ao vivo / Filmes / Séries / Buscar;
+    - filmes com detalhes e continuar de onde parou;
+    - séries com temporadas, episódios, "Continuar/Próximo" e próximo episódio automático;
+    - player de VOD com barra, avanço acelerado e progresso salvo;
+    - **busca global** em todas as categorias (regras portadas de `catalog_search.dart`, índice no IndexedDB com validade de 24 h, decisões 0002/0004).
+    - Testada no navegador em modo demonstração. Os vídeos de exemplo do Google passaram a dar 403 e foram trocados por test-videos.co.uk e pelo trailer de Sintel.
+  - **v0.3.0 (instalada na TV, aguardando teste):**
+    - abas **Favoritos** e **Histórico**, com filtro por tipo;
+    - para favoritar: segurar OK (o Magic Remote não tem botões coloridos) ou botão colorido. Funciona na lista, na série, no player ao vivo e no botão do filme;
+    - histórico com os últimos 60 itens e último episódio da série, guardado no `localStorage`, por assinatura, sem credenciais.
+    - Testada no navegador em modo demonstração.
+  - **Próximo:** EPG. Depois, ligar o núcleo Dart compilado para JS. Também falta copiar `apps/webos` para o repositório `C:\dev\iptv` e enviar ao GitHub.
+
 ## Pendências do usuário
 - ~~Descobrir modelo e versão webOS da TV LG~~ ✅ 11/12/2026: **50UP7550PSF** (linha 2021), **webOS 6.5.3** — acima do mínimo planejado (webOS 5).
 - ~~Colocar canais reais~~ ✅ (gerado pelo `teste_real.ps1`).
